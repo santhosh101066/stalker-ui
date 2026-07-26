@@ -33,7 +33,7 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
       localStorage.setItem('device_id', deviceId);
     }
     const currentDeviceId = deviceId;
- 
+
     const newSocket = io(SOCKET_URL, {
       transports: ['polling', 'websocket'],
       reconnection: true,
@@ -56,7 +56,7 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
 
     newSocket.on('connect', () => {
       setIsConnected(true);
-      
+
       const displayName = isReceiver ? 'TV' : 'Controller';
       const deviceName = `${displayName} (${currentDeviceId.substring(0, 4)})`;
       newSocket.emit('register', {
@@ -108,7 +108,8 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({
   useEffect(() => {
     if (!socket || !isConnected) return;
     const deviceId = localStorage.getItem('device_id') || '';
-    const displayName = user?.name || user?.email || (isReceiver ? 'TV' : 'Controller');
+    const displayName =
+      user?.name || user?.email || (isReceiver ? 'TV' : 'Controller');
     const deviceName = `${displayName} (${deviceId.substring(0, 4)})`;
 
     socket.emit('register', {

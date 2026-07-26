@@ -75,7 +75,10 @@ export function useMediaLibrary() {
 
   const fetchProviderKey = useCallback(async () => {
     try {
-      const response = await api.get<{ hostname?: string; providerType?: string }>('/config');
+      const response = await api.get<{
+        hostname?: string;
+        providerType?: string;
+      }>('/config');
       const host = response.data.hostname || 'default_host';
       const type = response.data.providerType || 'stalker';
       setProviderKey(`${type}_${host}`);
@@ -120,20 +123,33 @@ export function useMediaLibrary() {
       const savedType = user.preferences.preferredContentType || 'movie';
       const key = `${providerKey}_${savedType}`;
       const lastCategory = user.preferences.lastSelectedCategory?.[key] || '*';
-      const lastCategoryTitle = user.preferences.lastSelectedCategoryTitle?.[key];
-      const newTitle = savedType === 'series' ? 'Series' : savedType === 'tv' ? 'TV' : 'Movies';
+      const lastCategoryTitle =
+        user.preferences.lastSelectedCategoryTitle?.[key];
+      const newTitle =
+        savedType === 'series'
+          ? 'Series'
+          : savedType === 'tv'
+            ? 'TV'
+            : 'Movies';
 
       setContentType(savedType);
       setContext((prev) => ({
         ...prev,
         contentType: savedType,
         category: savedType === 'tv' ? null : lastCategory,
-        parentTitle: savedType === 'tv' ? 'TV' : (lastCategory === '*' ? newTitle : (lastCategoryTitle || newTitle)),
+        parentTitle:
+          savedType === 'tv'
+            ? 'TV'
+            : lastCategory === '*'
+              ? newTitle
+              : lastCategoryTitle || newTitle,
       }));
     }
   }, [user, providerKey]);
 
-  const [progressRecords, setInProgressRecords] = useState<ProgressRecord[]>([]);
+  const [progressRecords, setInProgressRecords] = useState<ProgressRecord[]>(
+    []
+  );
 
   const fetchProgress = useCallback(async () => {
     try {
@@ -309,14 +325,21 @@ export function useMediaLibrary() {
     const savedType = user?.preferences?.preferredContentType || 'movie';
     const key = `${providerKey}_${savedType}`;
     const lastCategory = user?.preferences?.lastSelectedCategory?.[key] || '*';
-    const lastCategoryTitle = user?.preferences?.lastSelectedCategoryTitle?.[key];
-    const newTitle = savedType === 'series' ? 'Series' : savedType === 'tv' ? 'TV' : 'Movies';
+    const lastCategoryTitle =
+      user?.preferences?.lastSelectedCategoryTitle?.[key];
+    const newTitle =
+      savedType === 'series' ? 'Series' : savedType === 'tv' ? 'TV' : 'Movies';
 
     const initialCtx = {
       ...initialContext,
       contentType: savedType,
       category: savedType === 'tv' ? null : lastCategory,
-      parentTitle: savedType === 'tv' ? 'TV' : (lastCategory === '*' ? newTitle : (lastCategoryTitle || newTitle)),
+      parentTitle:
+        savedType === 'tv'
+          ? 'TV'
+          : lastCategory === '*'
+            ? newTitle
+            : lastCategoryTitle || newTitle,
     };
 
     fetchData(initialCtx, savedType);
@@ -332,11 +355,20 @@ export function useMediaLibrary() {
     } else {
       loadEpgData();
       if (isTizen) {
-        const lastPlayedId = user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
+        const lastPlayedId =
+          user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
         setPlayLastTvChannel(lastPlayedId || '__play_first__');
       }
     }
-  }, [contentType, providerKey, fetchCarousel, fetchVodCategories, loadEpgData, isTizen, user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId']]);
+  }, [
+    contentType,
+    providerKey,
+    fetchCarousel,
+    fetchVodCategories,
+    loadEpgData,
+    isTizen,
+    user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'],
+  ]);
 
   const handlePageChange = useCallback(
     (direction: number) => {
@@ -378,14 +410,26 @@ export function useMediaLibrary() {
   const handleContentTypeChange = useCallback(
     (type: 'movie' | 'series' | 'tv') => {
       if (type === contentType) return;
-      
+
       const key = `${providerKey}_${type}`;
-      const lastCategory = type === 'tv' ? null : (user?.preferences?.lastSelectedCategory?.[key] || '*');
-      const lastCategoryTitle = type === 'tv' ? 'TV' : (user?.preferences?.lastSelectedCategoryTitle?.[key] || (type === 'movie' ? 'Movies' : 'Series'));
+      const lastCategory =
+        type === 'tv'
+          ? null
+          : user?.preferences?.lastSelectedCategory?.[key] || '*';
+      const lastCategoryTitle =
+        type === 'tv'
+          ? 'TV'
+          : user?.preferences?.lastSelectedCategoryTitle?.[key] ||
+            (type === 'movie' ? 'Movies' : 'Series');
 
       const newContext = {
         ...initialContext,
-        parentTitle: lastCategory === '*' ? (type === 'movie' ? 'Movies' : 'Series') : lastCategoryTitle,
+        parentTitle:
+          lastCategory === '*'
+            ? type === 'movie'
+              ? 'Movies'
+              : 'Series'
+            : lastCategoryTitle,
         category: lastCategory,
         contentType: type,
       };
@@ -402,13 +446,22 @@ export function useMediaLibrary() {
 
       if (type === 'tv') {
         loadEpgData();
-        const lastPlayedId = user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
+        const lastPlayedId =
+          user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
         setPlayLastTvChannel(lastPlayedId || '__play_first__');
       } else {
         setPlayLastTvChannel(null);
       }
     },
-    [contentType, fetchData, loadEpgData, fetchVodCategories, user, updatePreferences, providerKey]
+    [
+      contentType,
+      fetchData,
+      loadEpgData,
+      fetchVodCategories,
+      user,
+      updatePreferences,
+      providerKey,
+    ]
   );
 
   const cycleSort = useCallback(() => {
@@ -475,15 +528,18 @@ export function useMediaLibrary() {
     [contentType, fetchData]
   );
 
-  const addToRecentChannels = useCallback((item: MediaItem) => {
-    if (!item?.id) return;
-    setRecentChannels((prev) => {
-      const filtered = prev.filter((id) => id !== item.id);
-      const updated = [item.id, ...filtered].slice(0, 20);
-      updatePreferences({ recentChannels: updated });
-      return updated;
-    });
-  }, [updatePreferences]);
+  const addToRecentChannels = useCallback(
+    (item: MediaItem) => {
+      if (!item?.id) return;
+      setRecentChannels((prev) => {
+        const filtered = prev.filter((id) => id !== item.id);
+        const updated = [item.id, ...filtered].slice(0, 20);
+        updatePreferences({ recentChannels: updated });
+        return updated;
+      });
+    },
+    [updatePreferences]
+  );
 
   useEffect(() => {
     const isTizen = !!(window as Window & { tizen?: unknown }).tizen;
@@ -528,11 +584,14 @@ export function useMediaLibrary() {
     const handleConfigChange = async () => {
       setItems([]);
       setTotalItemsCount(0);
-      
+
       // Re-fetch provider config to get new providerKey
       let freshProviderKey = providerKey;
       try {
-        const response = await api.get<{ hostname?: string; providerType?: string }>('/config');
+        const response = await api.get<{
+          hostname?: string;
+          providerType?: string;
+        }>('/config');
         const host = response.data.hostname || 'default_host';
         const type = response.data.providerType || 'stalker';
         freshProviderKey = `${type}_${host}`;
@@ -542,12 +601,24 @@ export function useMediaLibrary() {
       }
 
       const key = `${freshProviderKey}_${contentType}`;
-      const lastCategory = contentType === 'tv' ? null : (user?.preferences?.lastSelectedCategory?.[key] || '*');
-      const lastCategoryTitle = contentType === 'tv' ? 'TV' : (user?.preferences?.lastSelectedCategoryTitle?.[key] || (contentType === 'movie' ? 'Movies' : 'Series'));
+      const lastCategory =
+        contentType === 'tv'
+          ? null
+          : user?.preferences?.lastSelectedCategory?.[key] || '*';
+      const lastCategoryTitle =
+        contentType === 'tv'
+          ? 'TV'
+          : user?.preferences?.lastSelectedCategoryTitle?.[key] ||
+            (contentType === 'movie' ? 'Movies' : 'Series');
       const initCtx = {
         ...initialContext,
         category: lastCategory,
-        parentTitle: lastCategory === '*' ? (contentType === 'movie' ? 'Movies' : 'Series') : lastCategoryTitle,
+        parentTitle:
+          lastCategory === '*'
+            ? contentType === 'movie'
+              ? 'Movies'
+              : 'Series'
+            : lastCategoryTitle,
         contentType,
       };
       setContext(initCtx);
@@ -566,7 +637,16 @@ export function useMediaLibrary() {
     window.addEventListener('config-changed', handleConfigChange);
     return () =>
       window.removeEventListener('config-changed', handleConfigChange);
-  }, [fetchData, contentType, loadEpgData, fetchCarousel, fetchVodCategories, user?.id, providerKey, fetchProviderKey]);
+  }, [
+    fetchData,
+    contentType,
+    loadEpgData,
+    fetchCarousel,
+    fetchVodCategories,
+    user?.id,
+    providerKey,
+    fetchProviderKey,
+  ]);
 
   useEffect(() => {
     const handleCarouselChange = () => {

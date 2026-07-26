@@ -77,8 +77,8 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     const cleanCategories = combined.filter(
       (cat) => !cat.title.toLowerCase().includes('adult')
     );
-    const adultCategories = combined.filter(
-      (cat) => cat.title.toLowerCase().includes('adult')
+    const adultCategories = combined.filter((cat) =>
+      cat.title.toLowerCase().includes('adult')
     );
 
     return [...cleanCategories, ...adultCategories];
@@ -91,8 +91,13 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
       return sortedCategories;
     }
     // If pinned categories exist, show "ALL" + the pinned categories
-    const allCategory = sortedCategories.find((cat) => cat.id === '*') || { id: '*', title: 'ALL' };
-    const pinnedItems = sortedCategories.filter((cat) => pinnedIds.includes(cat.id));
+    const allCategory = sortedCategories.find((cat) => cat.id === '*') || {
+      id: '*',
+      title: 'ALL',
+    };
+    const pinnedItems = sortedCategories.filter((cat) =>
+      pinnedIds.includes(cat.id)
+    );
     return [allCategory, ...pinnedItems];
   }, [sortedCategories, pinnedIds]);
 
@@ -139,7 +144,10 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     let updatedRecentCategories = user?.preferences?.recentCategories || {};
     if (catId !== '*') {
       const currentRecents = updatedRecentCategories[key] || [];
-      const newRecents = [catId, ...currentRecents.filter((id) => id !== catId)].slice(0, 5);
+      const newRecents = [
+        catId,
+        ...currentRecents.filter((id) => id !== catId),
+      ].slice(0, 5);
       updatedRecentCategories = {
         ...updatedRecentCategories,
         [key]: newRecents,
@@ -189,7 +197,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
         <div
           ref={scrollContainerRef}
           data-focus-group="categories"
-          className="hide-scrollbar flex-grow flex gap-2 overflow-x-auto px-3 py-2 scroll-smooth"
+          className="hide-scrollbar flex flex-grow gap-2 overflow-x-auto scroll-smooth px-3 py-2"
         >
           {outsideCategories.map((cat, idx) => {
             const isActive = selectedCategory === cat.id;
@@ -198,17 +206,15 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
               <button
                 key={cat.id || idx}
                 data-focusable="true"
-                data-selected={isActive ? "true" : "false"}
+                data-selected={isActive ? 'true' : 'false'}
                 onClick={() => handleSelect(cat.id, cat.title)}
-                className={`flex h-8 shrink-0 items-center justify-center rounded-full px-4 text-center transition-all duration-300 outline-none text-xs sm:text-sm ${
+                className={`flex h-8 shrink-0 items-center justify-center rounded-full px-4 text-center text-xs outline-none transition-colors duration-150 sm:text-sm ${
                   isActive
-                    ? 'border-transparent bg-gradient-to-r from-sky-400 via-blue-500 to-blue-600 text-white font-extrabold shadow-lg shadow-blue-500/30'
-                    : 'border-gray-800/80 bg-gray-900/30 text-gray-400 font-bold hover:border-gray-750 hover:text-gray-200'
-                } focus:scale-105 focus:border-transparent focus:text-white focus:bg-gradient-to-r focus:from-sky-400 focus:to-blue-500 focus:shadow-[0_0_20px_rgba(56,189,248,0.4)] [&.focused]:scale-105 [&.focused]:!border-transparent [&.focused]:text-white [&.focused]:bg-gradient-to-r [&.focused]:from-sky-400 [&.focused]:to-blue-500 [&.focused]:shadow-[0_0_20px_rgba(56,189,248,0.4)]`}
+                    ? 'border-transparent bg-gradient-to-r from-sky-400 via-blue-500 to-blue-600 font-extrabold text-white shadow-lg shadow-blue-500/30'
+                    : 'hover:border-gray-750 border-gray-800/80 bg-gray-900/30 font-bold text-gray-400 hover:text-gray-200'
+                } focus:scale-105 focus:border-transparent focus:bg-gradient-to-r focus:from-sky-400 focus:to-blue-500 focus:text-white focus:shadow-[0_0_20px_rgba(56,189,248,0.4)] [&.focused]:scale-105 [&.focused]:!border-transparent [&.focused]:bg-gradient-to-r [&.focused]:from-sky-400 [&.focused]:to-blue-500 [&.focused]:text-white [&.focused]:shadow-[0_0_20px_rgba(56,189,248,0.4)]`}
               >
-                <span className="font-bold whitespace-nowrap">
-                  {cat.title}
-                </span>
+                <span className="whitespace-nowrap font-bold">{cat.title}</span>
               </button>
             );
           })}
@@ -219,25 +225,37 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
           onClick={() => setShowAllOverlay(true)}
           data-focusable="true"
           title="Add / Pin Categories"
-          className="h-12 w-12 shrink-0 flex items-center justify-center rounded-full border border-gray-800/80 bg-gray-900/30 text-gray-400 font-bold hover:border-gray-750 hover:text-gray-200 hover:bg-gray-800/40 focus:scale-105 focus:border-blue-500 focus:text-white focus:shadow-[0_0_15px_rgba(56,189,248,0.3)] transition-all cursor-pointer"
+          className="hover:border-gray-750 flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-gray-800/80 bg-gray-900/30 font-bold text-gray-400 transition-all hover:bg-gray-800/40 hover:text-gray-200 focus:scale-105 focus:border-blue-500 focus:text-white focus:shadow-[0_0_15px_rgba(56,189,248,0.3)]"
         >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          <svg
+            className="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.5}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 4v16m8-8H4"
+            />
           </svg>
         </button>
       </div>
 
       {/* Grid Overlay Modal */}
       {showAllOverlay && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-in fade-in duration-200 categories-modal-container">
-          <div className="w-full max-w-4xl bg-gray-900/90 border border-gray-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
-            
+        <div className="animate-in fade-in categories-modal-container fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md duration-200">
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col space-y-4 rounded-3xl border border-gray-800 bg-gray-900/90 p-6 shadow-2xl">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-gray-800/60 pb-3">
               <div className="text-left">
-                <h4 className="text-lg font-black text-white uppercase tracking-tight">Pin & Select Categories</h4>
+                <h4 className="text-lg font-black uppercase tracking-tight text-white">
+                  Pin & Select Categories
+                </h4>
                 <p className="text-xs text-gray-500">
-                  Select a category to view it, or check the pin box to pin it outside.
+                  Select a category to view it, or check the pin box to pin it
+                  outside.
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -245,7 +263,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                   <button
                     onClick={handleClearAllPins}
                     data-focusable="true"
-                    className="px-3 py-1.5 text-xs rounded-lg bg-red-950/40 border border-red-900/50 text-red-400 hover:bg-red-900/30 hover:text-red-200 transition-all cursor-pointer outline-none focus:border-red-500 [&.focused]:border-red-500"
+                    className="cursor-pointer rounded-lg border border-red-900/50 bg-red-950/40 px-3 py-1.5 text-xs text-red-400 outline-none transition-all hover:bg-red-900/30 hover:text-red-200 focus:border-red-500 [&.focused]:border-red-500"
                   >
                     Clear All Pins
                   </button>
@@ -256,10 +274,20 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                     setSearchQuery('');
                   }}
                   data-focusable="true"
-                  className="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-755 text-gray-400 hover:text-gray-200 transition-colors cursor-pointer outline-none focus:bg-gray-700 [&.focused]:bg-gray-700"
+                  className="hover:bg-gray-755 cursor-pointer rounded-lg bg-gray-800 p-1.5 text-gray-400 outline-none transition-colors hover:text-gray-200 focus:bg-gray-700 [&.focused]:bg-gray-700"
                 >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  <svg
+                    className="h-5 w-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M6 18L18 6M6 6l12 12"
+                    />
                   </svg>
                 </button>
               </div>
@@ -274,7 +302,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                 placeholder="Search categories..."
                 data-focusable="true"
                 data-default-focus="true"
-                className="w-full bg-gray-950 border border-gray-800 hover:border-gray-750 focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500 outline-none [&.focused]:border-blue-500 [&.focused]:ring-1 [&.focused]:ring-blue-500"
+                className="hover:border-gray-750 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 [&.focused]:border-blue-500 [&.focused]:ring-1 [&.focused]:ring-blue-500"
                 autoFocus
               />
               {searchQuery && (
@@ -288,13 +316,13 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
             </div>
 
             {/* Categories Grid (Scrollable) */}
-            <div className="flex-grow overflow-y-auto custom-scrollbar pr-1 max-h-[50vh]">
+            <div className="custom-scrollbar max-h-[50vh] flex-grow overflow-y-auto pr-1">
               {filteredCategories.length === 0 ? (
-                <div className="text-center py-12 text-gray-500 italic">
+                <div className="py-12 text-center italic text-gray-500">
                   No matching categories found.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 p-0.5">
+                <div className="grid grid-cols-1 gap-3 p-0.5 sm:grid-cols-2 md:grid-cols-3">
                   {filteredCategories.map((cat, idx) => {
                     const isActive = selectedCategory === cat.id;
                     const isPinned = pinnedIds.includes(cat.id);
@@ -303,35 +331,35 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                     return (
                       <div
                         key={cat.id || idx}
-                        className={`flex items-center justify-between p-2 rounded-xl border transition-all ${
+                        className={`flex items-center justify-between rounded-xl border p-2 transition-all ${
                           isActive
-                            ? 'bg-blue-600/20 border-blue-500 text-white'
-                            : 'bg-gray-950/40 border-gray-800 text-gray-400 hover:text-gray-200'
+                            ? 'border-blue-500 bg-blue-600/20 text-white'
+                            : 'border-gray-800 bg-gray-950/40 text-gray-400 hover:text-gray-200'
                         }`}
                       >
                         <button
                           data-focusable="true"
                           onClick={() => handleSelect(cat.id, cat.title)}
-                          className={`flex-grow text-left p-2.5 rounded-lg text-xs sm:text-sm font-bold truncate transition-all cursor-pointer outline-none focus:scale-[1.02] focus:bg-gray-800/40 [&.focused]:scale-[1.02] [&.focused]:bg-gray-800/40`}
+                          className={`flex-grow cursor-pointer truncate rounded-lg p-2.5 text-left text-xs font-bold outline-none transition-all focus:scale-[1.02] focus:bg-gray-800/40 sm:text-sm [&.focused]:scale-[1.02] [&.focused]:bg-gray-800/40`}
                         >
                           <span className="truncate">{cat.title}</span>
                         </button>
-                        
+
                         {!isAll && (
                           <button
                             data-focusable="true"
                             onClick={(e) => handleTogglePin(e, cat.id)}
-                            title={isPinned ? "Unpin Category" : "Pin Category"}
-                            className={`p-2 rounded-lg border transition-all shrink-0 ml-1 outline-none ${
+                            title={isPinned ? 'Unpin Category' : 'Pin Category'}
+                            className={`ml-1 shrink-0 rounded-lg border p-2 outline-none transition-all ${
                               isPinned
-                                ? 'bg-sky-500/20 border-sky-400/50 text-sky-300 hover:bg-sky-500/30'
-                                : 'bg-gray-900 border-gray-800 hover:border-gray-700 text-gray-500 hover:text-gray-300'
+                                ? 'border-sky-400/50 bg-sky-500/20 text-sky-300 hover:bg-sky-500/30'
+                                : 'border-gray-800 bg-gray-900 text-gray-500 hover:border-gray-700 hover:text-gray-300'
                             } focus:scale-110 focus:border-sky-400 [&.focused]:scale-110 [&.focused]:border-sky-400`}
                           >
                             {/* Pin Icon */}
                             <svg
-                              className="w-4 h-4"
-                              fill={isPinned ? "currentColor" : "none"}
+                              className="h-4 w-4"
+                              fill={isPinned ? 'currentColor' : 'none'}
                               viewBox="0 0 24 24"
                               stroke="currentColor"
                               strokeWidth={2}

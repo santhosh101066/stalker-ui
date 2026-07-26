@@ -16,7 +16,11 @@ import {
   VideoContext,
   type VideoContextType,
 } from '@/context/video/VideoContextTypes';
-import { saveUserProgress, getUserProgress } from '@/services/services';
+import {
+  saveUserProgress,
+  getUserProgress,
+  getSeries,
+} from '@/services/services';
 import { useAuth } from '@/context/AuthContext';
 
 interface VideoProviderProps {
@@ -68,7 +72,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   previewChannelInfo,
   epgData,
   channels,
-  episodes,
+  episodes: incomingEpisodes,
   channelGroups,
   onNextChannel,
   onPrevChannel,
@@ -83,10 +87,41 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   receivers,
   isReceiver,
   castTo,
-    refreshReceivers,
+  refreshReceivers,
 }) => {
   const { user, updatePreferences } = useAuth();
   const isTizen = isTizenDevice();
+
+  const [localEpisodes, setLocalEpisodes] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (contentType === 'series' && mediaId && seasonId) {
+      getSeries({
+        movieId: mediaId,
+        seasonId: seasonId,
+        page: 1,
+        pageAtaTime: 1,
+      })
+        .then((res) => {
+          if (res && res.data) {
+            setLocalEpisodes(res.data);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to fetch episodes in VideoProvider:', err);
+        });
+    } else {
+      setLocalEpisodes([]);
+    }
+  }, [contentType, mediaId, seasonId]);
+
+  const episodes = useMemo(() => {
+    return (
+      (localEpisodes && localEpisodes.length > 0
+        ? localEpisodes
+        : incomingEpisodes) || []
+    );
+  }, [localEpisodes, incomingEpisodes]);
 
   // --- Refs ---
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -102,6 +137,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const isRetrying = useRef(false);
   const seekFadeOutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasCompletedPlayback = useRef(false);
+  const hasTriggeredNextEpisode = useRef(false);
 
   const SEEK_LEVELS = useMemo(() => [10, 30, 60, 180], []);
 
@@ -175,6 +211,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     isRetrying.current = false;
     setRetryCount(0);
     hasCompletedPlayback.current = false;
+    hasTriggeredNextEpisode.current = false;
   }, [streamUrl, rawStreamUrl]);
 
   useEffect(() => {
@@ -184,17 +221,17 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     }
 
     const isProgressive = [
-      ".mp4",
-      ".mkv",
-      ".avi",
-      ".mov",
-      ".flv",
-      ".wmv",
-      ".m4v",
-      ".3gp",
-      ".mpg",
-      ".mpeg",
-    ].some((ext) => rawStreamUrl?.toLowerCase().split("?")[0].endsWith(ext));
+      '.mp4',
+      '.mkv',
+      '.avi',
+      '.mov',
+      '.flv',
+      '.wmv',
+      '.m4v',
+      '.3gp',
+      '.mpg',
+      '.mpeg',
+    ].some((ext) => rawStreamUrl?.toLowerCase().split('?')[0].endsWith(ext));
 
     if (!isProgressive) {
       setSubtitles([]);
@@ -209,7 +246,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         const data = await response.json();
         if (data.subtitles && Array.isArray(data.subtitles)) {
           const mapped = data.subtitles.map((sub: any, idx: number) => {
-            const hostPart = BASE_URL.replace("/api", "");
+            const hostPart = BASE_URL.replace('/api', '');
             return {
               src: `${hostPart}/api/media/subtitle?url=${b64url}&track=${sub.index}`,
               label: sub.title || sub.language || `Track ${idx + 1}`,
@@ -220,7 +257,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           setSubtitles(mapped);
         }
       } catch (err) {
-        console.error("Failed to fetch subtitles:", err);
+        console.error('Failed to fetch subtitles:', err);
       }
     };
 
@@ -410,18 +447,22 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         // Listen for hls.js instances and attach error listeners
         (provider as any).onInstanceChange?.((hlsInstance: any) => {
           if (!hlsInstance) return;
-          console.log('[VideoPlayer] HLS instance changed, binding error listener');
+          console.log(
+            '[VideoPlayer] HLS instance changed, binding error listener'
+          );
           hlsInstance.on('hlsError', (_event: any, data: any) => {
             console.log('[VideoPlayer] HLS event error details:', data);
-            const isNetwork404 = 
-              data.response?.status === 404 || 
+            const isNetwork404 =
+              data.response?.status === 404 ||
               data.response?.code === 404 ||
               data.details?.includes('404') ||
               data.reason?.includes('404');
-              
+
             if (isNetwork404) {
               if (contentType === 'tv') {
-                console.log('[VideoPlayer] HLS 404 error detected, setting error state');
+                console.log(
+                  '[VideoPlayer] HLS 404 error detected, setting error state'
+                );
                 setStreamError('Channel is not available 404 status');
                 setIsRecovering(false);
               }
@@ -448,7 +489,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   }, [initialPlaybackState]);
 
   const completePlayback = useCallback(async () => {
-    if (!mediaId || contentType === 'tv' || hasCompletedPlayback.current) return;
+    if (!mediaId || contentType === 'tv' || hasCompletedPlayback.current)
+      return;
     hasCompletedPlayback.current = true;
     const player = playerRef.current;
     const dur = player?.duration || 0;
@@ -456,8 +498,12 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     // Resolve next episode
     let nextEp: any = null;
     if (contentType === 'series' && episodes && episodes.length > 0 && item) {
-      const activeCardId = item._episodeCardId || item.id;
-      const activeCardIdStr = activeCardId !== undefined && activeCardId !== null ? String(activeCardId) : '';
+      const activeCardId =
+        item._episodeCardId || item.cw_episode_card_id || item.id;
+      const activeCardIdStr =
+        activeCardId !== undefined && activeCardId !== null
+          ? String(activeCardId)
+          : '';
       const curIndex = episodes.findIndex((ep: any) => {
         if (ep.id === undefined || ep.id === null) return false;
         const epIdStr = String(ep.id);
@@ -514,7 +560,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           id: itemId,
           playbackFileId: nextEp.id,
           mediaId: nextEp.id, // next episode ID
-          itemId,             // series ID
+          itemId, // series ID
           seasonId,
           categoryId,
           type: contentType,
@@ -525,19 +571,35 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           timestamp: Date.now(),
           name: seriesItem?.name || seriesItem?.title || '',
           episodeTitle: nextEp.name || nextEp.title || '',
-          screenshot_uri: seriesItem?.screenshot_uri || nextEp.screenshot_uri || '',
+          screenshot_uri:
+            seriesItem?.screenshot_uri || nextEp.screenshot_uri || '',
           is_series: 1,
           cmd: nextEp.cmd || '',
           series_number: nextEp.series_number,
         };
-        await saveUserProgress(itemId, 0, false, nextProgressData).catch(() => {});
-        await saveUserProgress(nextEp.id, 0, false, nextProgressData).catch(() => {});
+        await saveUserProgress(itemId, 0, false, nextProgressData).catch(
+          () => {}
+        );
+        await saveUserProgress(nextEp.id, 0, false, nextProgressData).catch(
+          () => {}
+        );
       } else {
         // If no next episode, mark the series as completed
-        await saveUserProgress(itemId, dur, true, completedMeta).catch(() => {});
+        await saveUserProgress(itemId, dur, true, completedMeta).catch(
+          () => {}
+        );
       }
     }
-  }, [contentType, mediaId, itemId, episodes, item, seasonId, categoryId, seriesItem]);
+  }, [
+    contentType,
+    mediaId,
+    itemId,
+    episodes,
+    item,
+    seasonId,
+    categoryId,
+    seriesItem,
+  ]);
 
   // Cleaned TimeUpdate: No UI Re-renders, only progress restore & completion logic
   const handleTimeUpdate = useCallback(() => {
@@ -550,21 +612,23 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     if (!hasRestoredProgress.current && time >= 1) {
       hasRestoredProgress.current = true;
       let targetTime = initialPlaybackState?.currentTime || 0;
-      getUserProgress().then((records) => {
-        const record = records.find(r => r.mediaId === (itemId || mediaId));
-        if (record && !record.completed && record.progress > targetTime) {
-          targetTime = record.progress;
-        }
-        if (targetTime > 2) {
-          player.currentTime = targetTime;
-        }
-      }).catch(err => {
-        console.error("Failed to restore progress from API:", err);
-        if (targetTime > 2) player.currentTime = targetTime;
-      });
+      getUserProgress()
+        .then((records) => {
+          const record = records.find((r) => r.mediaId === (itemId || mediaId));
+          if (record && !record.completed && record.progress > targetTime) {
+            targetTime = record.progress;
+          }
+          if (targetTime > 2) {
+            player.currentTime = targetTime;
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to restore progress from API:', err);
+          if (targetTime > 2) player.currentTime = targetTime;
+        });
     }
 
-    if (dur > 0 && contentType === 'series' && (dur - time <= 300)) {
+    if (dur > 0 && contentType === 'series' && dur - time <= 300) {
       setShowNextEpisodeButton((prev) => {
         if (!prev) return true;
         return prev;
@@ -584,7 +648,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const handleError = useCallback(
     async (event: any) => {
       if (isRetrying.current) return;
-      const error = event?.detail || event?.error || playerRef.current?.error || playerRef.current?.state?.error;
+      const error =
+        event?.detail ||
+        event?.error ||
+        playerRef.current?.error ||
+        playerRef.current?.state?.error;
       console.log('[VideoPlayer] handleError details:', { error, event });
 
       let is404 = false;
@@ -607,7 +675,9 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         } catch {
           // Try with GET and a short timeout
           try {
-            const response = await fetch(streamUrl, { signal: AbortSignal.timeout(2000) });
+            const response = await fetch(streamUrl, {
+              signal: AbortSignal.timeout(2000),
+            });
             if (response.status === 404) {
               is404 = true;
             }
@@ -619,17 +689,16 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
       if (is404) {
         if (contentType === 'tv') {
-          console.log('[VideoPlayer] 404 status confirmed. Showing error overlay.');
+          console.log(
+            '[VideoPlayer] 404 status confirmed. Showing error overlay.'
+          );
           setStreamError('Channel is not available 404 status');
           setIsRecovering(false);
           return;
         }
       }
 
-      if (
-        error?.code === 4 ||
-        error?.message?.includes('500')
-      ) {
+      if (error?.code === 4 || error?.message?.includes('500')) {
         toast.error('Stream error. Please try another source.');
         return;
       }
@@ -697,13 +766,21 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       is_series: seriesItem ? 1 : 0,
       cmd: item?.cmd || rawStreamUrl || '',
       series_number: item?.series_number,
+      episodeCardId: item?._episodeCardId || item?.id || itemId || null,
     };
 
-    saveUserProgress(targetKeyId, player.currentTime, false, progressData).catch(err => {
+    saveUserProgress(
+      targetKeyId,
+      player.currentTime,
+      false,
+      progressData
+    ).catch((err) => {
       console.error('Failed to save progress to DB:', err);
     });
     if (mediaId) {
-      saveUserProgress(mediaId, player.currentTime, false, progressData).catch(() => {});
+      saveUserProgress(mediaId, player.currentTime, false, progressData).catch(
+        () => {}
+      );
     }
   }, [
     contentType,
@@ -712,6 +789,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     seasonId,
     categoryId,
     seriesItem,
+    item?._episodeCardId,
+    item?.id,
     item?.name,
     item?.title,
     item?.screenshot_uri,
@@ -720,15 +799,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     rawStreamUrl,
   ]);
 
-
-
   const handleEnded = useCallback(() => {
     completePlayback();
+
+    if (hasTriggeredNextEpisode.current) return;
 
     // Smart Auto-Play next episode
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
       const activeCardId = item._episodeCardId || item.id;
-      const activeCardIdStr = activeCardId !== undefined && activeCardId !== null ? String(activeCardId) : '';
+      const activeCardIdStr =
+        activeCardId !== undefined && activeCardId !== null
+          ? String(activeCardId)
+          : '';
       const curIndex = episodes.findIndex((ep: any) => {
         if (ep.id === undefined || ep.id === null) return false;
         const epIdStr = String(ep.id);
@@ -762,6 +844,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
             (ep: any) => getEpNum(ep) === curEpNum + 1
           );
           if (nextEp) {
+            hasTriggeredNextEpisode.current = true;
             toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
             onEpisodeSelect(nextEp);
             return;
@@ -772,13 +855,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         const nextIndex = isDescending ? curIndex - 1 : curIndex + 1;
         if (nextIndex >= 0 && nextIndex < episodes.length) {
           const nextEp = episodes[nextIndex];
+          hasTriggeredNextEpisode.current = true;
           toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
           onEpisodeSelect(nextEp);
         } else if (nextIndex === episodes.length && onLoadMoreEpisodes) {
-          toast.info("Loading next episodes...");
+          toast.info('Loading next episodes...');
           setPendingNextIndex(nextIndex);
           onLoadMoreEpisodes().catch((err) => {
-            console.error("Failed to load more episodes:", err);
+            console.error('Failed to load more episodes:', err);
             setPendingNextIndex(null);
           });
         }
@@ -787,9 +871,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   }, [episodes, item, onEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
 
   const playNextEpisode = useCallback(async () => {
+    if (hasTriggeredNextEpisode.current) return;
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const activeCardId = item._episodeCardId || item.id;
-      const activeCardIdStr = activeCardId !== undefined && activeCardId !== null ? String(activeCardId) : '';
+      const activeCardId =
+        item._episodeCardId || item.cw_episode_card_id || item.id;
+      const activeCardIdStr =
+        activeCardId !== undefined && activeCardId !== null
+          ? String(activeCardId)
+          : '';
       const curIndex = episodes.findIndex((ep: any) => {
         if (ep.id === undefined || ep.id === null) return false;
         const epIdStr = String(ep.id);
@@ -819,12 +908,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
         let nextEp = null;
         if (!isNaN(curEpNum)) {
-          nextEp = episodes.find(
-            (ep: any) => getEpNum(ep) === curEpNum + 1
-          );
+          nextEp = episodes.find((ep: any) => getEpNum(ep) === curEpNum + 1);
         }
 
         if (nextEp) {
+          hasTriggeredNextEpisode.current = true;
           await completePlayback();
           toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
           onEpisodeSelect(nextEp);
@@ -834,14 +922,15 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         const nextIndex = isDescending ? curIndex - 1 : curIndex + 1;
         if (nextIndex >= 0 && nextIndex < episodes.length) {
           const nextEp = episodes[nextIndex];
+          hasTriggeredNextEpisode.current = true;
           await completePlayback();
           toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
           onEpisodeSelect(nextEp);
         } else if (nextIndex === episodes.length && onLoadMoreEpisodes) {
-          toast.info("Loading next episodes...");
+          toast.info('Loading next episodes...');
           setPendingNextIndex(nextIndex);
           onLoadMoreEpisodes().catch((err) => {
-            console.error("Failed to load more episodes:", err);
+            console.error('Failed to load more episodes:', err);
             setPendingNextIndex(null);
           });
         }
@@ -850,9 +939,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   }, [episodes, item, onEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
 
   const playPrevEpisode = useCallback(() => {
+    if (hasTriggeredNextEpisode.current) return;
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const activeCardId = item._episodeCardId || item.id;
-      const activeCardIdStr = activeCardId !== undefined && activeCardId !== null ? String(activeCardId) : '';
+      const activeCardId =
+        item._episodeCardId || item.cw_episode_card_id || item.id;
+      const activeCardIdStr =
+        activeCardId !== undefined && activeCardId !== null
+          ? String(activeCardId)
+          : '';
       const curIndex = episodes.findIndex((ep: any) => {
         if (ep.id === undefined || ep.id === null) return false;
         const epIdStr = String(ep.id);
@@ -882,14 +976,15 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
         let prevEp = null;
         if (!isNaN(curEpNum)) {
-          prevEp = episodes.find(
-            (ep: any) => getEpNum(ep) === curEpNum - 1
-          );
+          prevEp = episodes.find((ep: any) => getEpNum(ep) === curEpNum - 1);
         }
 
         if (prevEp) {
+          hasTriggeredNextEpisode.current = true;
           saveProgress();
-          toast.info(`Playing Previous Episode: ${prevEp.name || prevEp.title}`);
+          toast.info(
+            `Playing Previous Episode: ${prevEp.name || prevEp.title}`
+          );
           onEpisodeSelect(prevEp);
           return;
         }
@@ -897,8 +992,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         const prevIndex = isDescending ? curIndex + 1 : curIndex - 1;
         if (prevIndex >= 0 && prevIndex < episodes.length) {
           const prevEp = episodes[prevIndex];
+          hasTriggeredNextEpisode.current = true;
           saveProgress();
-          toast.info(`Playing Previous Episode: ${prevEp.name || prevEp.title}`);
+          toast.info(
+            `Playing Previous Episode: ${prevEp.name || prevEp.title}`
+          );
           onEpisodeSelect(prevEp);
         }
       }
@@ -945,137 +1043,141 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       const current = programs.find(
         (p: any) =>
           now >= new Date(p.start).getTime() && now < new Date(p.end).getTime()
+      );
+      setCurrentProgram(current || null);
+
+      if (current) {
+        const start = new Date(current.start).getTime();
+        const end = new Date(current.end).getTime();
+        setProgramProgress(
+          Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100))
         );
-        setCurrentProgram(current || null);
-  
-        if (current) {
-          const start = new Date(current.start).getTime();
-          const end = new Date(current.end).getTime();
-          setProgramProgress(
-            Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100))
-          );
-          setNextProgram(
-            programs.find((p: any) => new Date(p.start).getTime() >= end) || null
-          );
-        }
-      };
-      updateEPG();
-      const interval = setInterval(updateEPG, 10000);
-      return () => clearInterval(interval);
-    }, [contentType, channelInfo, epgData]);
-  
-    useEffect(() => {
-      setStreamError(null);
-      setRetryCount(0);
-    }, [itemId, streamUrl]);
-  
-    useEffect(() => {
-      if (previewChannelInfo) showControlsAndCursor();
-    }, [previewChannelInfo, showControlsAndCursor]);
-  
-    // Autoplay next page of episodes when they are loaded
-    useEffect(() => {
-      if (pendingNextIndex !== null && episodes && pendingNextIndex < episodes.length) {
-        const nextEp = episodes[pendingNextIndex];
-        setPendingNextIndex(null);
-        if (nextEp && onEpisodeSelect) {
-          toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          onEpisodeSelect(nextEp);
-        }
+        setNextProgram(
+          programs.find((p: any) => new Date(p.start).getTime() >= end) || null
+        );
       }
-    }, [episodes, pendingNextIndex, onEpisodeSelect]);
-  
-    // Note: Only the essential non-video states are passed here.
-    // Make sure your `VideoContextTypes.ts` matches the cleaned up version provided in the previous step!
-    const value: VideoContextType = {
-      playerRef,
-      playerContainerRef,
-      settingsMenuRef,
-  
-      controlsVisible,
-      cursorVisible,
-      copied,
-      useProxy,
-      isTooltipVisible,
-      focusedIndex,
-      showChannelList,
-      showEpisodeList,
-      seekOverlay,
-      fitMode,
-      isSettingsMenuOpen,
-      activeSettingsMenu,
-      showSettingsButton,
-      showNextEpisodeButton,
-  
-      currentProgram,
-      nextProgram,
-      programProgress,
-      liveTime,
-      isFavorite,
-      retryCount,
-      reloadTrigger,
-      isRecovering,
-      isTizen,
-      streamError,
-  
-      streamUrl,
-      rawStreamUrl,
-      itemId,
-      subtitles,
-      contentType,
-      mediaId,
-      item,
-      seriesItem,
-      channelInfo,
-      previewChannelInfo,
-      epgData,
-      channels,
-      episodes,
-      initialPlaybackState,
-      channelGroups,
-      favorites,
-      recentChannels,
-      receivers: receivers || [],
-      isReceiver: isReceiver || false,
-      refreshReceivers: refreshReceivers || (() => {}),
-  
-      onBack,
-      toggleFavorite,
-      onNextChannel,
-      onPrevChannel,
-      onChannelSelect,
-      onEpisodeSelect,
-      onLoadMoreEpisodes,
-      playNextEpisode,
-      playPrevEpisode,
-  
-      handleSkipButtonClick,
-      setControlsVisible,
-      setCursorVisible,
-      setIsTooltipVisible,
-      setFocusedIndex,
-      setShowChannelList,
-      setShowEpisodeList,
-      setShowNextEpisodeButton,
-      showControlsAndCursor,
-      cycleFitMode,
-      toggleSettingsMenu,
-      setActiveSettingsMenu,
-      setIsSettingsMenuOpen,
-      handleCopyLink,
-      setUseProxy: handleProxyToggle,
-      handleCast,
-      onProviderChange,
-      handleCanPlay,
-      handleTimeUpdate,
-      handleError,
-      handleEnded,
-      toggleChannelList,
-      handleVideoClick: showControlsAndCursor,
-      handleMouseMove: showControlsAndCursor,
     };
-  
-    return (
-      <VideoContext.Provider value={value}>{children}</VideoContext.Provider>
-    );
+    updateEPG();
+    const interval = setInterval(updateEPG, 10000);
+    return () => clearInterval(interval);
+  }, [contentType, channelInfo, epgData]);
+
+  useEffect(() => {
+    setStreamError(null);
+    setRetryCount(0);
+  }, [itemId, streamUrl]);
+
+  useEffect(() => {
+    if (previewChannelInfo) showControlsAndCursor();
+  }, [previewChannelInfo, showControlsAndCursor]);
+
+  // Autoplay next page of episodes when they are loaded
+  useEffect(() => {
+    if (
+      pendingNextIndex !== null &&
+      episodes &&
+      pendingNextIndex < episodes.length
+    ) {
+      const nextEp = episodes[pendingNextIndex];
+      setPendingNextIndex(null);
+      if (nextEp && onEpisodeSelect) {
+        toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
+        onEpisodeSelect(nextEp);
+      }
+    }
+  }, [episodes, pendingNextIndex, onEpisodeSelect]);
+
+  // Note: Only the essential non-video states are passed here.
+  // Make sure your `VideoContextTypes.ts` matches the cleaned up version provided in the previous step!
+  const value: VideoContextType = {
+    playerRef,
+    playerContainerRef,
+    settingsMenuRef,
+
+    controlsVisible,
+    cursorVisible,
+    copied,
+    useProxy,
+    isTooltipVisible,
+    focusedIndex,
+    showChannelList,
+    showEpisodeList,
+    seekOverlay,
+    fitMode,
+    isSettingsMenuOpen,
+    activeSettingsMenu,
+    showSettingsButton,
+    showNextEpisodeButton,
+
+    currentProgram,
+    nextProgram,
+    programProgress,
+    liveTime,
+    isFavorite,
+    retryCount,
+    reloadTrigger,
+    isRecovering,
+    isTizen,
+    streamError,
+
+    streamUrl,
+    rawStreamUrl,
+    itemId,
+    subtitles,
+    contentType,
+    mediaId,
+    item,
+    seriesItem,
+    channelInfo,
+    previewChannelInfo,
+    epgData,
+    channels,
+    episodes,
+    initialPlaybackState,
+    channelGroups,
+    favorites,
+    recentChannels,
+    receivers: receivers || [],
+    isReceiver: isReceiver || false,
+    refreshReceivers: refreshReceivers || (() => {}),
+
+    onBack,
+    toggleFavorite,
+    onNextChannel,
+    onPrevChannel,
+    onChannelSelect,
+    onEpisodeSelect,
+    onLoadMoreEpisodes,
+    playNextEpisode,
+    playPrevEpisode,
+
+    handleSkipButtonClick,
+    setControlsVisible,
+    setCursorVisible,
+    setIsTooltipVisible,
+    setFocusedIndex,
+    setShowChannelList,
+    setShowEpisodeList,
+    setShowNextEpisodeButton,
+    showControlsAndCursor,
+    cycleFitMode,
+    toggleSettingsMenu,
+    setActiveSettingsMenu,
+    setIsSettingsMenuOpen,
+    handleCopyLink,
+    setUseProxy: handleProxyToggle,
+    handleCast,
+    onProviderChange,
+    handleCanPlay,
+    handleTimeUpdate,
+    handleError,
+    handleEnded,
+    toggleChannelList,
+    handleVideoClick: showControlsAndCursor,
+    handleMouseMove: showControlsAndCursor,
   };
+
+  return (
+    <VideoContext.Provider value={value}>{children}</VideoContext.Provider>
+  );
+};

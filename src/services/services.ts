@@ -157,8 +157,9 @@ export interface CarouselSlide {
 export const getCarouselSlides = async (
   signal?: AbortSignal
 ): Promise<CarouselSlide[]> => {
-  const response = (await api.get<CarouselSlide[]>(API_PATHS.CAROUSEL, { signal }))
-    .data;
+  const response = (
+    await api.get<CarouselSlide[]>(API_PATHS.CAROUSEL, { signal })
+  ).data;
   return response || [];
 };
 
@@ -200,17 +201,18 @@ export const uploadFile = async (
 
   try {
     // Ippo clean-aa unga api pattern mapping direct fallback execute aagum! 🚀
-    const response = await api.post<{ success: boolean; url?: string; error?: string }>(
-      '/upload', 
-      formData
-    );
-    
+    const response = await api.post<{
+      success: boolean;
+      url?: string;
+      error?: string;
+    }>('/upload', formData);
+
     return response.data;
   } catch (err: any) {
     console.error('File upload failed:', err);
-    return { 
-      success: false, 
-      error: err.message || 'Upload failed' 
+    return {
+      success: false,
+      error: err.message || 'Upload failed',
     };
   }
 };
@@ -247,7 +249,9 @@ export const saveUserProgress = async (
 export const deleteUserProgress = async (
   mediaId: string
 ): Promise<{ success: boolean }> => {
-  const response = await api.delete<{ success: boolean }>(`/user/progress/${encodeURIComponent(mediaId)}`);
+  const response = await api.delete<{ success: boolean }>(
+    `/user/progress/${encodeURIComponent(mediaId)}`
+  );
   return response.data;
 };
 

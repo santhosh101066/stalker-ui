@@ -74,19 +74,24 @@ async function request<T = unknown>(
       headers['Authorization'] = `Bearer ${tokenToUse}`;
     }
     if (body) {
-    if (body instanceof FormData) {
-      // DO NOT set Content-Type header manually here! 
-      // Fetch will automatically inject dynamic boundary tokens
-    } else {
-      headers['Content-Type'] = 'application/json';
+      if (body instanceof FormData) {
+        // DO NOT set Content-Type header manually here!
+        // Fetch will automatically inject dynamic boundary tokens
+      } else {
+        headers['Content-Type'] = 'application/json';
+      }
     }
-  }
 
     return fetch(url.toString(), {
       method,
       signal: config?.signal,
       headers,
-      body: body instanceof FormData ? body : (body ? JSON.stringify(body) : undefined),
+      body:
+        body instanceof FormData
+          ? body
+          : body
+            ? JSON.stringify(body)
+            : undefined,
     });
   };
 
@@ -104,7 +109,9 @@ async function request<T = unknown>(
       }
       const err = new Error(
         (errorData.error as string) || `Auth failed: ${response.status}`
-      ) as Error & { response?: { data: Record<string, unknown>; status: number } };
+      ) as Error & {
+        response?: { data: Record<string, unknown>; status: number };
+      };
       err.response = { data: errorData, status: response.status };
       throw err;
     }
@@ -161,8 +168,11 @@ async function request<T = unknown>(
     }
 
     const err = new Error(
-      (errorData.error as string) || `Request failed: ${response.status} ${response.statusText}`
-    ) as Error & { response?: { data: Record<string, unknown>; status: number } };
+      (errorData.error as string) ||
+        `Request failed: ${response.status} ${response.statusText}`
+    ) as Error & {
+      response?: { data: Record<string, unknown>; status: number };
+    };
     err.response = { data: errorData, status: response.status };
     throw err;
   }
@@ -172,8 +182,12 @@ async function request<T = unknown>(
 }
 
 export const api = {
-  get: <T = unknown>(path: string, config?: RequestConfig) => request<T>('GET', path, undefined, config),
-  post: <T = unknown>(path: string, body?: unknown, config?: RequestConfig) => request<T>('POST', path, body, config),
-  put: <T = unknown>(path: string, body?: unknown, config?: RequestConfig) => request<T>('PUT', path, body, config),
-  delete: <T = unknown>(path: string, config?: RequestConfig) => request<T>('DELETE', path, undefined, config),
+  get: <T = unknown>(path: string, config?: RequestConfig) =>
+    request<T>('GET', path, undefined, config),
+  post: <T = unknown>(path: string, body?: unknown, config?: RequestConfig) =>
+    request<T>('POST', path, body, config),
+  put: <T = unknown>(path: string, body?: unknown, config?: RequestConfig) =>
+    request<T>('PUT', path, body, config),
+  delete: <T = unknown>(path: string, config?: RequestConfig) =>
+    request<T>('DELETE', path, undefined, config),
 };

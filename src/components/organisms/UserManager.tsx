@@ -1,7 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '@/services/api';
 import { toast } from 'react-toastify';
-import { Plus, Trash2, Edit2, Users, Check, X, Shield, Loader2, Monitor, Smartphone, Activity } from 'lucide-react';
+import {
+  Plus,
+  Trash2,
+  Edit2,
+  Users,
+  Check,
+  X,
+  Shield,
+  Loader2,
+  Monitor,
+  Smartphone,
+  Activity,
+} from 'lucide-react';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import { useSocket } from '@/context/useSocket';
 
@@ -108,12 +120,15 @@ export default function UserManager() {
     if (!currentUser) return;
 
     try {
-      const response = await api.put<UserRecord>(`/admin/users/${currentUser.id}`, {
-        name: name.trim(),
-        role,
-        isActive,
-        password: password.trim() || undefined,
-      });
+      const response = await api.put<UserRecord>(
+        `/admin/users/${currentUser.id}`,
+        {
+          name: name.trim(),
+          role,
+          isActive,
+          password: password.trim() || undefined,
+        }
+      );
 
       if (response.data) {
         toast.success('User updated successfully');
@@ -153,55 +168,72 @@ export default function UserManager() {
 
   const filteredUsers = users.filter((u) => {
     const term = search.toLowerCase();
-    return u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term);
+    return (
+      u.name.toLowerCase().includes(term) ||
+      u.email.toLowerCase().includes(term)
+    );
   });
 
   return (
     <div className="space-y-6">
       {/* Active Sessions Panel */}
-      <div className="bg-gray-900/30 border border-gray-800 rounded-3xl p-6 backdrop-blur-md space-y-4">
+      <div className="space-y-4 rounded-3xl border border-gray-800 bg-gray-900/30 p-6 backdrop-blur-md">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-green-500/10 border border-green-500/20 flex items-center justify-center text-green-400 relative">
-              <Activity className="w-5 h-5" />
-              <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+            <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-green-500/20 bg-green-500/10 text-green-400">
+              <Activity className="h-5 w-5" />
+              <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"></span>
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500"></span>
               </span>
             </div>
             <div className="text-left">
-              <h3 className="font-bold text-white text-lg">Currently Active Sessions</h3>
-              <p className="text-xs text-gray-500">Real-time status of clients connected to the server.</p>
+              <h3 className="text-lg font-bold text-white">
+                Currently Active Sessions
+              </h3>
+              <p className="text-xs text-gray-500">
+                Real-time status of clients connected to the server.
+              </p>
             </div>
           </div>
-          <span className="bg-green-500/10 border border-green-500/20 text-green-400 font-black px-3 py-1 rounded-full text-xs">
+          <span className="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-black text-green-400">
             {activeDevices.length} Active
           </span>
         </div>
 
         {activeDevices.length === 0 ? (
-          <div className="text-center py-6 text-sm text-gray-500 italic border border-dashed border-gray-800 rounded-2xl bg-gray-950/20">
+          <div className="rounded-2xl border border-dashed border-gray-800 bg-gray-950/20 py-6 text-center text-sm italic text-gray-500">
             No active connections detected.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {activeDevices.map((device) => (
-              <div 
-                key={device.socketId || device.id} 
-                className="flex items-center space-x-3.5 bg-gray-950/40 border border-gray-800/60 rounded-2xl p-4 hover:border-gray-700/80 transition-all duration-200"
+              <div
+                key={device.socketId || device.id}
+                className="flex items-center space-x-3.5 rounded-2xl border border-gray-800/60 bg-gray-950/40 p-4 transition-all duration-200 hover:border-gray-700/80"
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                  device.type === 'receiver' 
-                    ? 'bg-blue-500/10 border border-blue-500/20 text-blue-400' 
-                    : 'bg-purple-500/10 border border-purple-500/20 text-purple-400'
-                }`}>
-                  {device.type === 'receiver' ? <Monitor className="w-5 h-5" /> : <Smartphone className="w-5 h-5" />}
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    device.type === 'receiver'
+                      ? 'border border-blue-500/20 bg-blue-500/10 text-blue-400'
+                      : 'border border-purple-500/20 bg-purple-500/10 text-purple-400'
+                  }`}
+                >
+                  {device.type === 'receiver' ? (
+                    <Monitor className="h-5 w-5" />
+                  ) : (
+                    <Smartphone className="h-5 w-5" />
+                  )}
                 </div>
-                <div className="text-left flex-1 min-w-0">
-                  <div className="font-bold text-white text-sm truncate">{device.name}</div>
-                  <div className="text-[11px] text-gray-500 mt-0.5 flex items-center justify-between">
+                <div className="min-w-0 flex-1 text-left">
+                  <div className="truncate text-sm font-bold text-white">
+                    {device.name}
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between text-[11px] text-gray-500">
                     <span className="capitalize">{device.type}</span>
-                    <span className="font-mono text-gray-600 truncate ml-2">{device.ip || 'Unknown IP'}</span>
+                    <span className="ml-2 truncate font-mono text-gray-600">
+                      {device.ip || 'Unknown IP'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -211,30 +243,32 @@ export default function UserManager() {
       </div>
 
       {/* Control Bar */}
-      <div className="flex flex-col md:flex-row gap-4 items-center justify-between bg-gray-900/30 border border-gray-800 rounded-3xl p-6 backdrop-blur-md">
+      <div className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-gray-800 bg-gray-900/30 p-6 backdrop-blur-md md:flex-row">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-            <Users className="w-5 h-5" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-400">
+            <Users className="h-5 w-5" />
           </div>
           <div className="text-left">
-            <h3 className="font-bold text-white text-lg">User Registry</h3>
-            <p className="text-xs text-gray-500">Manage user authorization and roles.</p>
+            <h3 className="text-lg font-bold text-white">User Registry</h3>
+            <p className="text-xs text-gray-500">
+              Manage user authorization and roles.
+            </p>
           </div>
         </div>
 
-        <div className="flex w-full md:w-auto items-center gap-3">
+        <div className="flex w-full items-center gap-3 md:w-auto">
           <input
             type="text"
             placeholder="Search users..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="flex-grow md:w-64 bg-gray-950 border border-gray-800 hover:border-gray-700 focus:border-blue-500 rounded-xl px-4 py-2.5 text-sm text-gray-200 placeholder-gray-600 focus:outline-none transition-all duration-300"
+            className="flex-grow rounded-xl border border-gray-800 bg-gray-950 px-4 py-2.5 text-sm text-gray-200 placeholder-gray-600 transition-all duration-300 hover:border-gray-700 focus:border-blue-500 focus:outline-none md:w-64"
           />
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl px-4 py-2.5 text-sm font-bold shadow-lg shadow-blue-500/15 transition-all cursor-pointer shrink-0"
+            className="flex shrink-0 cursor-pointer items-center space-x-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/15 transition-all hover:bg-blue-500"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="h-4 w-4" />
             <span>Add User</span>
           </button>
         </div>
@@ -242,19 +276,21 @@ export default function UserManager() {
 
       {/* User Table */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 space-y-3">
-          <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-          <span className="text-sm text-gray-500">Loading user registry...</span>
+        <div className="flex flex-col items-center justify-center space-y-3 py-20">
+          <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+          <span className="text-sm text-gray-500">
+            Loading user registry...
+          </span>
         </div>
       ) : filteredUsers.length === 0 ? (
-        <div className="border border-gray-800 rounded-3xl p-12 text-center text-gray-500 italic">
+        <div className="rounded-3xl border border-gray-800 p-12 text-center italic text-gray-500">
           No users found.
         </div>
       ) : (
         <div className="overflow-x-auto rounded-3xl border border-gray-800 bg-gray-900/10">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-gray-800 bg-gray-900/20 text-gray-400 text-xs font-bold uppercase tracking-wider">
+              <tr className="border-b border-gray-800 bg-gray-900/20 text-xs font-bold uppercase tracking-wider text-gray-400">
                 <th className="px-6 py-4">User</th>
                 <th className="px-6 py-4">Role</th>
                 <th className="px-6 py-4">Status</th>
@@ -266,31 +302,43 @@ export default function UserManager() {
               {filteredUsers.map((user) => (
                 <tr
                   key={user.id}
-                  className="hover:bg-gray-900/30 transition-colors duration-200"
+                  className="transition-colors duration-200 hover:bg-gray-900/30"
                 >
                   <td className="px-6 py-4">
                     <div className="flex flex-col text-left">
                       <span className="font-bold text-white">{user.name}</span>
-                      <span className="text-xs text-gray-400 mt-0.5">{user.email}</span>
+                      <span className="mt-0.5 text-xs text-gray-400">
+                        {user.email}
+                      </span>
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                      user.role === 'admin'
-                        ? 'bg-indigo-500/10 border border-indigo-500/20 text-indigo-400'
-                        : 'bg-slate-500/10 border border-slate-500/20 text-slate-400'
-                    }`}>
-                      {user.role === 'admin' ? <Shield className="w-3.5 h-3.5" /> : null}
+                    <span
+                      className={`inline-flex items-center space-x-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        user.role === 'admin'
+                          ? 'border border-indigo-500/20 bg-indigo-500/10 text-indigo-400'
+                          : 'border border-slate-500/20 bg-slate-500/10 text-slate-400'
+                      }`}
+                    >
+                      {user.role === 'admin' ? (
+                        <Shield className="h-3.5 w-3.5" />
+                      ) : null}
                       <span>{user.role}</span>
                     </span>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
-                      user.isActive
-                        ? 'bg-green-500/10 border border-green-500/20 text-green-400'
-                        : 'bg-red-500/10 border border-red-500/20 text-red-400'
-                    }`}>
-                      {user.isActive ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
+                    <span
+                      className={`inline-flex items-center space-x-1 rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                        user.isActive
+                          ? 'border border-green-500/20 bg-green-500/10 text-green-400'
+                          : 'border border-red-500/20 bg-red-500/10 text-red-400'
+                      }`}
+                    >
+                      {user.isActive ? (
+                        <Check className="h-3 w-3" />
+                      ) : (
+                        <X className="h-3 w-3" />
+                      )}
                       <span>{user.isActive ? 'Active' : 'Disabled'}</span>
                     </span>
                   </td>
@@ -301,17 +349,17 @@ export default function UserManager() {
                     <div className="flex items-center justify-end space-x-2">
                       <button
                         onClick={() => handleEditClick(user)}
-                        className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700/80 text-gray-300 transition-colors cursor-pointer"
+                        className="cursor-pointer rounded-lg bg-gray-800 p-2 text-gray-300 transition-colors hover:bg-gray-700/80"
                         title="Edit User"
                       >
-                        <Edit2 className="w-4 h-4" />
+                        <Edit2 className="h-4 w-4" />
                       </button>
                       <button
                         onClick={() => handleDeleteClick(user)}
-                        className="p-2 rounded-lg bg-red-950/20 border border-red-900/20 text-red-500 hover:bg-red-900/20 hover:text-red-400 transition-colors cursor-pointer"
+                        className="cursor-pointer rounded-lg border border-red-900/20 bg-red-950/20 p-2 text-red-500 transition-colors hover:bg-red-900/20 hover:text-red-400"
                         title="Delete User"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </td>
@@ -324,52 +372,64 @@ export default function UserManager() {
 
       {/* Add User Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-gray-900 border border-gray-850 rounded-3xl p-6 shadow-2xl space-y-6">
-            <h4 className="text-lg font-bold text-white text-left">Add Authorized User</h4>
+        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">
+          <div className="border-gray-850 w-full max-w-md space-y-6 rounded-3xl border bg-gray-900 p-6 shadow-2xl">
+            <h4 className="text-left text-lg font-bold text-white">
+              Add Authorized User
+            </h4>
             <form onSubmit={handleAddUser} className="space-y-4">
               <div className="space-y-1 text-left">
-                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Email Address</label>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Email Address
+                </label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="user@example.com"
-                  className="w-full bg-gray-950 border border-gray-800 hover:border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white hover:border-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   required
                 />
               </div>
 
               <div className="space-y-1 text-left">
-                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Full Name</label>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Full Name
+                </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="John Doe"
-                  className="w-full bg-gray-950 border border-gray-800 hover:border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white hover:border-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   required
                 />
               </div>
 
               <div className="space-y-1 text-left">
-                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Password (Optional)</label>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Password (Optional)
+                </label>
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="w-full bg-gray-950 border border-gray-800 hover:border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white hover:border-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1 text-left">
-                  <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Access Role</label>
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Access Role
+                  </label>
                   <select
                     value={role}
-                    onChange={(e) => setRole(e.target.value as 'admin' | 'user')}
-                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
+                    onChange={(e) =>
+                      setRole(e.target.value as 'admin' | 'user')
+                    }
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="user">User</option>
                     <option value="admin">Admin</option>
@@ -377,11 +437,13 @@ export default function UserManager() {
                 </div>
 
                 <div className="space-y-1 text-left">
-                  <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Account State</label>
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Account State
+                  </label>
                   <select
                     value={isActive ? 'true' : 'false'}
                     onChange={(e) => setIsActive(e.target.value === 'true')}
-                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="true">Active</option>
                     <option value="false">Disabled</option>
@@ -396,13 +458,13 @@ export default function UserManager() {
                     setShowAddModal(false);
                     setPassword('');
                   }}
-                  className="flex-1 py-3 rounded-xl border border-gray-800 text-gray-400 hover:bg-gray-800 transition-colors font-bold text-sm cursor-pointer"
+                  className="flex-1 cursor-pointer rounded-xl border border-gray-800 py-3 text-sm font-bold text-gray-400 transition-colors hover:bg-gray-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-lg shadow-blue-500/10 transition-colors cursor-pointer"
+                  className="flex-1 cursor-pointer rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/10 transition-colors hover:bg-blue-500"
                 >
                   Add User
                 </button>
@@ -414,43 +476,55 @@ export default function UserManager() {
 
       {/* Edit User Modal */}
       {showEditModal && currentUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-gray-900 border border-gray-850 rounded-3xl p-6 shadow-2xl space-y-6">
+        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm duration-200">
+          <div className="border-gray-850 w-full max-w-md space-y-6 rounded-3xl border bg-gray-900 p-6 shadow-2xl">
             <div className="text-left">
-              <h4 className="text-lg font-bold text-white">Modify User Profile</h4>
-              <p className="text-xs text-gray-500 mt-1">Editing authorization settings for {currentUser.email}</p>
+              <h4 className="text-lg font-bold text-white">
+                Modify User Profile
+              </h4>
+              <p className="mt-1 text-xs text-gray-500">
+                Editing authorization settings for {currentUser.email}
+              </p>
             </div>
             <form onSubmit={handleUpdateUser} className="space-y-4">
               <div className="space-y-1 text-left">
-                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Full Name</label>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Full Name
+                </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="John Doe"
-                  className="w-full bg-gray-950 border border-gray-800 hover:border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white hover:border-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   required
                 />
               </div>
 
               <div className="space-y-1 text-left">
-                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Reset Password (Optional)</label>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Reset Password (Optional)
+                </label>
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter new password"
-                  className="w-full bg-gray-950 border border-gray-800 hover:border-gray-700 focus:border-blue-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white hover:border-gray-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1 text-left">
-                  <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Access Role</label>
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Access Role
+                  </label>
                   <select
                     value={role}
-                    onChange={(e) => setRole(e.target.value as 'admin' | 'user')}
-                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
+                    onChange={(e) =>
+                      setRole(e.target.value as 'admin' | 'user')
+                    }
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="user">User</option>
                     <option value="admin">Admin</option>
@@ -458,11 +532,13 @@ export default function UserManager() {
                 </div>
 
                 <div className="space-y-1 text-left">
-                  <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Account State</label>
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Account State
+                  </label>
                   <select
                     value={isActive ? 'true' : 'false'}
                     onChange={(e) => setIsActive(e.target.value === 'true')}
-                    className="w-full bg-gray-950 border border-gray-800 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="true">Active</option>
                     <option value="false">Disabled</option>
@@ -478,13 +554,13 @@ export default function UserManager() {
                     setCurrentUser(null);
                     setPassword('');
                   }}
-                  className="flex-1 py-3 rounded-xl border border-gray-800 text-gray-400 hover:bg-gray-800 transition-colors font-bold text-sm cursor-pointer"
+                  className="flex-1 cursor-pointer rounded-xl border border-gray-800 py-3 text-sm font-bold text-gray-400 transition-colors hover:bg-gray-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-lg shadow-blue-500/10 transition-colors cursor-pointer"
+                  className="flex-1 cursor-pointer rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/10 transition-colors hover:bg-blue-500"
                 >
                   Save Changes
                 </button>
@@ -501,7 +577,9 @@ export default function UserManager() {
         message={`Are you sure you want to delete user ${confirmDelete.email}? This will revoke their access immediately.`}
         isDestructive
         onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmDelete({ isOpen: false, userId: null, email: '' })}
+        onCancel={() =>
+          setConfirmDelete({ isOpen: false, userId: null, email: '' })
+        }
       />
     </div>
   );

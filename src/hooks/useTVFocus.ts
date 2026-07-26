@@ -38,67 +38,160 @@ export function useTVFocus({
   const [isSearchTyping, setIsSearchTyping] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const getFocusableElements = useCallback(() => {
+  // ── Perf Fix #1: All mutable values in refs so handleKeyDown can use [] deps
+  //    and never re-register the listener on every keypress.
+  const focusedIndexRef = useRef<number | null>(null);
+  const streamUrlRef = useRef<string | null>(streamUrl);
+  const isSearchActiveRef = useRef(false);
+  const isSearchTypingRef = useRef(false);
+  const isTizenRef = useRef(isTizen);
+
+  const handleBackRef = useRef(handleBack);
+  const handlePageChangeRef = useRef(handlePageChange);
+  const cycleSortRef = useRef(cycleSort);
+  const handleContentTypeChangeRef = useRef(handleContentTypeChange);
+  const handleClearWatchedRef = useRef(handleClearWatched);
+  const setFocusedIndexRef = useRef(setFocusedIndex);
+
+  // Sync refs on every render (cheap assignments, not subscriptions)
+  focusedIndexRef.current = focusedIndex;
+  streamUrlRef.current = streamUrl;
+  isSearchActiveRef.current = isSearchActive;
+  isSearchTypingRef.current = isSearchTyping;
+  isTizenRef.current = isTizen;
+  handleBackRef.current = handleBack;
+  handlePageChangeRef.current = handlePageChange;
+  cycleSortRef.current = cycleSort;
+  handleContentTypeChangeRef.current = handleContentTypeChange;
+  handleClearWatchedRef.current = handleClearWatched;
+  setFocusedIndexRef.current = setFocusedIndex;
+
+  // ── Perf Fix #2: Cache focusable element list.
+  //    Re-scan DOM only when items or modal state changes, not on every keypress.
+  const focusableCacheRef = useRef<HTMLElement[]>([]);
+
+  const rebuildFocusableCache = useCallback(() => {
     const detailModal = document.querySelector('.detail-modal-container');
     const confirmModal = document.querySelector('[role="dialog"]');
-    const categoriesModal = document.querySelector('.categories-modal-container');
+    const categoriesModal = document.querySelector(
+      '.categories-modal-container'
+    );
 
     if (confirmModal) {
-      return Array.from(
+      focusableCacheRef.current = Array.from(
         confirmModal.querySelectorAll('[data-focusable="true"]')
       ) as HTMLElement[];
     } else if (detailModal) {
-      return Array.from(
+      focusableCacheRef.current = Array.from(
         detailModal.querySelectorAll('[data-focusable="true"]')
       ) as HTMLElement[];
     } else if (categoriesModal) {
-      return Array.from(
+      focusableCacheRef.current = Array.from(
         categoriesModal.querySelectorAll('[data-focusable="true"]')
       ) as HTMLElement[];
     } else {
-      return Array.from(
+      focusableCacheRef.current = Array.from(
         document.querySelectorAll('[data-focusable="true"]')
       ) as HTMLElement[];
     }
   }, []);
 
-  const getFirstContentIndex = useCallback((focusableElements: HTMLElement[]) => {
-    const header = document.querySelector('header');
-    if (!header) return 0;
-    const firstContentIdx = focusableElements.findIndex((el) => !header.contains(el));
-    return firstContentIdx !== -1 ? firstContentIdx : 0;
-  }, []);
+  useEffect(() => {
+    rebuildFocusableCache();
+
+    const observer = new MutationObserver(() => {
+      rebuildFocusableCache();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-focusable'],
+    });
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [rebuildFocusableCache]);
+
+  // ── Perf Fix #3: Cache grid column count.
+  //    Recompute only on resize/contentType change — avoids getComputedStyle
+  //    reflow on every Up/Down keypress.
+  const gridColsRef = useRef<number>(7);
+  useEffect(() => {
+    const computeGridCols = () => {
+      const grid = document.querySelector('.grid');
+      if (grid) {
+        const colsStr = window
+          .getComputedStyle(grid)
+          .getPropertyValue('grid-template-columns');
+        const colsCount = colsStr.trim().split(/\s+/).length;
+        gridColsRef.current = colsCount || 7;
+      } else {
+        gridColsRef.current = 7;
+      }
+    };
+    const timer = setTimeout(computeGridCols, 120);
+    window.addEventListener('resize', computeGridCols, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', computeGridCols);
+    };
+  }, [contentType]);
+
+  const getFirstContentIndex = useCallback(
+    (focusableElements: HTMLElement[]) => {
+      const header = document.querySelector('header');
+      if (!header) return 0;
+      const firstContentIdx = focusableElements.findIndex(
+        (el) => !header.contains(el)
+      );
+      return firstContentIdx !== -1 ? firstContentIdx : 0;
+    },
+    []
+  );
 
   const savedGridIndex = useRef<number | null>(null);
   const latestFocusedIndex = useRef<number | null>(null);
   const lastFocusedIndexRef = useRef<number | null>(null);
+  // ── Perf Fix #4: Track previously focused element for O(1) class swap.
+  const lastFocusedElRef = useRef<HTMLElement | null>(null);
   const shouldScroll = useRef(false);
 
   useEffect(() => {
     latestFocusedIndex.current = focusedIndex;
   }, [focusedIndex]);
 
+  // Save/restore grid focus when modals open/close
   useEffect(() => {
     if (isDetailOpen || isConfirmingDelete || isCategoriesOpen) {
       savedGridIndex.current = latestFocusedIndex.current;
       const timer = setTimeout(() => {
-        const focusable = getFocusableElements();
+        rebuildFocusableCache();
+        const focusable = focusableCacheRef.current;
         const defaultIndex = focusable.findIndex(
           (el) => el.getAttribute('data-default-focus') === 'true'
         );
         shouldScroll.current = true;
-        setFocusedIndex(defaultIndex !== -1 ? defaultIndex : 0);
+        setFocusedIndexRef.current(defaultIndex !== -1 ? defaultIndex : 0);
       }, 50);
       return () => clearTimeout(timer);
     } else {
       if (savedGridIndex.current !== null) {
         shouldScroll.current = true;
-        setFocusedIndex(savedGridIndex.current);
+        setFocusedIndexRef.current(savedGridIndex.current);
         savedGridIndex.current = null;
       }
     }
-  }, [isDetailOpen, isConfirmingDelete, isCategoriesOpen, getFocusableElements, setFocusedIndex]);
+  }, [
+    isDetailOpen,
+    isConfirmingDelete,
+    isCategoriesOpen,
+    rebuildFocusableCache,
+  ]);
 
+  // Register Tizen media remote keys
   useEffect(() => {
     if (isTizen) {
       const keysToRegister = [
@@ -115,19 +208,19 @@ export function useTVFocus({
         'ColorF2Yellow',
         'ColorF3Blue',
       ];
+      type TizenWin = Window & {
+        tizen?: {
+          tvinputdevice: {
+            registerKey: (k: string) => void;
+            unregisterKey: (k: string) => void;
+          };
+        };
+      };
+      const tw = window as TizenWin;
       try {
         keysToRegister.forEach((key) => {
           try {
-            (
-              window as Window & {
-                tizen?: {
-                  tvinputdevice: {
-                    registerKey: (k: string) => void;
-                    unregisterKey: (k: string) => void;
-                  };
-                };
-              }
-            ).tizen?.tvinputdevice?.registerKey(key);
+            tw.tizen?.tvinputdevice?.registerKey(key);
           } catch {
             /* ignore */
           }
@@ -138,16 +231,11 @@ export function useTVFocus({
       return () => {
         try {
           keysToRegister.forEach((key) => {
-            (
-              window as Window & {
-                tizen?: {
-                  tvinputdevice: {
-                    registerKey: (k: string) => void;
-                    unregisterKey: (k: string) => void;
-                  };
-                };
-              }
-            ).tizen?.tvinputdevice?.unregisterKey(key);
+            try {
+              tw.tizen?.tvinputdevice?.unregisterKey(key);
+            } catch {
+              /* ignore */
+            }
           });
         } catch {
           /* ignore */
@@ -159,36 +247,31 @@ export function useTVFocus({
   const checkAndFetchNextPage = useCallback(
     (newIndex: number, totalItems: number) => {
       if (contentType === 'tv') return;
-      const grid = document.querySelector('.grid');
-      let triggerThreshold = 2;
-      if (grid) {
-        const cols = window
-          .getComputedStyle(grid)
-          .getPropertyValue('grid-template-columns')
-          .split(' ').length;
-        triggerThreshold = parseInt(cols.toString(), 10) || 2;
-      }
+      const triggerThreshold = gridColsRef.current;
       if (newIndex >= totalItems - triggerThreshold) {
-        handlePageChange(1);
+        handlePageChangeRef.current(1);
       }
     },
-    [contentType, handlePageChange]
+    [contentType]
   );
 
+  // ── KEY HANDLER: registered once with stable deps — all state via refs ──────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (streamUrl) return;
+      if (streamUrlRef.current) return;
 
       if ([37, 38, 39, 40].includes(e.keyCode)) {
         shouldScroll.current = true;
       }
 
-      const focusable = getFocusableElements();
+      // Use cached list — no DOM scan on every keypress
+      const focusable = focusableCacheRef.current;
 
-      if (isTizen && isSearchActive) {
+      if (isTizenRef.current && isSearchActiveRef.current) {
         if (e.keyCode === 13) return;
         if (e.keyCode === 0 || e.keyCode === 10009 || e.keyCode === 8) {
           e.preventDefault();
+          isSearchActiveRef.current = false;
           setIsSearchActive(false);
         }
         return;
@@ -204,15 +287,17 @@ export function useTVFocus({
         if (e.keyCode === 40) {
           e.preventDefault();
           (activeElement as HTMLElement).blur();
+          isSearchTypingRef.current = false;
           setIsSearchTyping(false);
           const firstContent = getFirstContentIndex(focusable);
           shouldScroll.current = true;
-          setFocusedIndex(firstContent);
+          setFocusedIndexRef.current(firstContent);
           return;
         }
-        if (isSearchTyping) {
+        if (isSearchTypingRef.current) {
           if (e.keyCode === 27 || e.keyCode === 13) {
             e.preventDefault();
+            isSearchTypingRef.current = false;
             setIsSearchTyping(false);
             (activeElement as HTMLElement).blur();
             return;
@@ -222,6 +307,7 @@ export function useTVFocus({
         }
         if (e.keyCode === 13) {
           e.preventDefault();
+          isSearchTypingRef.current = true;
           setIsSearchTyping(true);
           return;
         }
@@ -229,75 +315,90 @@ export function useTVFocus({
 
       if (focusable.length === 0) return;
 
-      let currentIndex = focusedIndex === null ? 0 : focusedIndex;
+      let currentIndex =
+        focusedIndexRef.current === null ? 0 : focusedIndexRef.current;
       if (currentIndex >= focusable.length) currentIndex = focusable.length - 1;
 
       switch (e.keyCode) {
         case 37:
           e.preventDefault();
-          if (currentIndex > 0) setFocusedIndex(currentIndex - 1);
+          if (currentIndex > 0) setFocusedIndexRef.current(currentIndex - 1);
           break;
+
         case 39:
           e.preventDefault();
           if (currentIndex < focusable.length - 1) {
             const newIndex = currentIndex + 1;
-            setFocusedIndex(newIndex);
+            setFocusedIndexRef.current(newIndex);
             checkAndFetchNextPage(newIndex, focusable.length);
           }
           break;
+
         case 38: {
           e.preventDefault();
           const isModalOpen =
             !!document.querySelector('.detail-modal-container') ||
             !!document.querySelector('[role="dialog"]');
           const currentEl = focusable[currentIndex];
-          const isInGrid = !isModalOpen && currentEl?.closest('.grid, .channel-list');
+          const isInGrid =
+            !isModalOpen && currentEl?.closest('.grid, .channel-list');
           if (isInGrid) {
-            const cols = window
-              .getComputedStyle(isInGrid)
-              .getPropertyValue('grid-template-columns')
-              .split(' ').length;
-            const parsedCols = parseInt(cols.toString(), 10) || 1;
+            const parsedCols = gridColsRef.current; // cached — no reflow
             if (currentIndex - parsedCols >= 0) {
               const targetEl = focusable[currentIndex - parsedCols];
-              // Check if the target element is in the same grid/list
-              if (targetEl.closest('.grid, .channel-list') === currentEl.closest('.grid, .channel-list')) {
-                setFocusedIndex(currentIndex - parsedCols);
+              if (
+                targetEl.closest('.grid, .channel-list') ===
+                currentEl.closest('.grid, .channel-list')
+              ) {
+                setFocusedIndexRef.current(currentIndex - parsedCols);
               } else {
-                // We are leaving the grid going UP!
-                const categoriesContainer = document.querySelector('[data-focus-group="categories"]');
+                const categoriesContainer = document.querySelector(
+                  '[data-focus-group="categories"]'
+                );
                 if (categoriesContainer) {
-                  const activeCat = categoriesContainer.querySelector('[data-selected="true"]') as HTMLElement;
-                  const activeCatIdx = activeCat ? focusable.indexOf(activeCat) : -1;
+                  const activeCat = categoriesContainer.querySelector(
+                    '[data-selected="true"]'
+                  ) as HTMLElement;
+                  const activeCatIdx = activeCat
+                    ? focusable.indexOf(activeCat)
+                    : -1;
                   if (activeCatIdx !== -1) {
-                    setFocusedIndex(activeCatIdx);
+                    setFocusedIndexRef.current(activeCatIdx);
                   } else {
-                    const firstCat = categoriesContainer.querySelector('[data-focusable="true"]') as HTMLElement;
-                    const firstCatIdx = firstCat ? focusable.indexOf(firstCat) : -1;
-                    if (firstCatIdx !== -1) {
-                      setFocusedIndex(firstCatIdx);
-                    } else {
-                      setFocusedIndex(currentIndex - parsedCols);
-                    }
+                    const firstCat = categoriesContainer.querySelector(
+                      '[data-focusable="true"]'
+                    ) as HTMLElement;
+                    const firstCatIdx = firstCat
+                      ? focusable.indexOf(firstCat)
+                      : -1;
+                    setFocusedIndexRef.current(
+                      firstCatIdx !== -1
+                        ? firstCatIdx
+                        : currentIndex - parsedCols
+                    );
                   }
                 } else {
-                  // Fallback: just go to the element directly before this grid
                   const gridEl = currentEl.closest('.grid, .channel-list');
-                  const gridFocusables = Array.from(gridEl?.querySelectorAll('[data-focusable="true"]') || []);
+                  const gridFocusables = Array.from(
+                    gridEl?.querySelectorAll('[data-focusable="true"]') || []
+                  );
                   if (gridFocusables.length > 0) {
-                    const firstGridIdx = focusable.indexOf(gridFocusables[0] as HTMLElement);
-                    if (firstGridIdx > 0) {
-                      setFocusedIndex(firstGridIdx - 1);
-                    } else {
-                      setFocusedIndex(currentIndex - parsedCols);
-                    }
+                    const firstGridIdx = focusable.indexOf(
+                      gridFocusables[0] as HTMLElement
+                    );
+                    setFocusedIndexRef.current(
+                      firstGridIdx > 0
+                        ? firstGridIdx - 1
+                        : currentIndex - parsedCols
+                    );
                   } else {
-                    setFocusedIndex(currentIndex - parsedCols);
+                    setFocusedIndexRef.current(currentIndex - parsedCols);
                   }
                 }
               }
             } else {
-              if (currentIndex > 0) setFocusedIndex(currentIndex - 1);
+              if (currentIndex > 0)
+                setFocusedIndexRef.current(currentIndex - 1);
             }
           } else {
             const container = currentEl?.closest('[data-focus-group]');
@@ -305,59 +406,66 @@ export function useTVFocus({
               const groupElements = Array.from(
                 container.querySelectorAll('[data-focusable="true"]')
               );
-              const firstInGroup = focusable.indexOf(groupElements[0] as HTMLElement);
+              const firstInGroup = focusable.indexOf(
+                groupElements[0] as HTMLElement
+              );
               if (firstInGroup > 0) {
-                setFocusedIndex(firstInGroup - 1);
+                setFocusedIndexRef.current(firstInGroup - 1);
               } else if (currentIndex > 0) {
-                setFocusedIndex(currentIndex - 1);
+                setFocusedIndexRef.current(currentIndex - 1);
               }
             } else if (currentIndex > 0) {
-              setFocusedIndex(currentIndex - 1);
+              setFocusedIndexRef.current(currentIndex - 1);
             }
           }
           break;
         }
+
         case 40: {
           e.preventDefault();
           const isModalOpen =
             !!document.querySelector('.detail-modal-container') ||
             !!document.querySelector('[role="dialog"]');
           const currentEl = focusable[currentIndex];
-          const isInGrid = !isModalOpen && currentEl?.closest('.grid, .channel-list');
+          const isInGrid =
+            !isModalOpen && currentEl?.closest('.grid, .channel-list');
           let newIndexDown = currentIndex;
 
           if (isInGrid) {
-            const cols = window
-              .getComputedStyle(isInGrid)
-              .getPropertyValue('grid-template-columns')
-              .split(' ').length;
-            const parsedCols = parseInt(cols.toString(), 10) || 1;
-
+            const parsedCols = gridColsRef.current; // cached — no reflow
             if (currentIndex + parsedCols < focusable.length) {
               const targetEl = focusable[currentIndex + parsedCols];
-              // Check if the target is in the same grid/list
-              if (targetEl.closest('.grid, .channel-list') === currentEl.closest('.grid, .channel-list')) {
+              if (
+                targetEl.closest('.grid, .channel-list') ===
+                currentEl.closest('.grid, .channel-list')
+              ) {
                 newIndexDown = currentIndex + parsedCols;
-                setFocusedIndex(newIndexDown);
+                setFocusedIndexRef.current(newIndexDown);
               } else {
-                // We are leaving the grid going DOWN (e.g. from Continue Watching to Category Selector)
                 const gridEl = currentEl.closest('.grid, .channel-list');
-                const gridFocusables = Array.from(gridEl?.querySelectorAll('[data-focusable="true"]') || []);
+                const gridFocusables = Array.from(
+                  gridEl?.querySelectorAll('[data-focusable="true"]') || []
+                );
                 if (gridFocusables.length > 0) {
-                  const lastGridIdx = focusable.indexOf(gridFocusables[gridFocusables.length - 1] as HTMLElement);
-                  if (lastGridIdx !== -1 && lastGridIdx + 1 < focusable.length) {
+                  const lastGridIdx = focusable.indexOf(
+                    gridFocusables[gridFocusables.length - 1] as HTMLElement
+                  );
+                  if (
+                    lastGridIdx !== -1 &&
+                    lastGridIdx + 1 < focusable.length
+                  ) {
                     newIndexDown = lastGridIdx + 1;
-                    setFocusedIndex(newIndexDown);
+                    setFocusedIndexRef.current(newIndexDown);
                   } else {
-                    handlePageChange(1);
+                    handlePageChangeRef.current(1);
                   }
                 } else if (currentIndex < focusable.length - 1) {
                   newIndexDown = currentIndex + 1;
-                  setFocusedIndex(newIndexDown);
+                  setFocusedIndexRef.current(newIndexDown);
                 }
               }
             } else {
-              handlePageChange(1);
+              handlePageChangeRef.current(1);
             }
           } else {
             const container = currentEl?.closest('[data-focus-group]');
@@ -370,14 +478,14 @@ export function useTVFocus({
               );
               if (lastInGroup !== -1 && lastInGroup + 1 < focusable.length) {
                 newIndexDown = lastInGroup + 1;
-                setFocusedIndex(newIndexDown);
+                setFocusedIndexRef.current(newIndexDown);
               } else if (currentIndex < focusable.length - 1) {
                 newIndexDown = currentIndex + 1;
-                setFocusedIndex(newIndexDown);
+                setFocusedIndexRef.current(newIndexDown);
               }
             } else if (currentIndex < focusable.length - 1) {
               newIndexDown = currentIndex + 1;
-              setFocusedIndex(newIndexDown);
+              setFocusedIndexRef.current(newIndexDown);
             }
           }
 
@@ -386,73 +494,69 @@ export function useTVFocus({
           }
           break;
         }
+
         case 13:
           e.preventDefault();
-          if (focusedIndex !== null && focusable[focusedIndex]) {
-            const el = focusable[focusedIndex];
+          if (
+            focusedIndexRef.current !== null &&
+            focusable[focusedIndexRef.current]
+          ) {
+            const el = focusable[focusedIndexRef.current];
             if (el.matches('input[type="search"]')) {
-              if (isTizen) {
+              if (isTizenRef.current) {
+                isSearchActiveRef.current = true;
                 setIsSearchActive(true);
               } else {
+                isSearchTypingRef.current = true;
                 setIsSearchTyping(true);
               }
               el.focus();
             } else if (el.getAttribute('data-control') === 'sort') {
-              cycleSort();
+              cycleSortRef.current();
             } else {
               el.click();
             }
           }
           break;
+
         case 0:
         case 10009:
         case 8:
           if (isInput) return;
           e.preventDefault();
-          handleBack();
+          handleBackRef.current();
           break;
+
         case 403:
-          handleClearWatched();
+          handleClearWatchedRef.current();
           break;
         case 404:
-          handleContentTypeChange('movie');
+          handleContentTypeChangeRef.current('movie');
           break;
         case 405:
-          cycleSort();
+          cycleSortRef.current();
           break;
         case 406:
-          handleContentTypeChange('tv');
+          handleContentTypeChangeRef.current('tv');
           break;
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [
-    focusedIndex,
-    items,
-    streamUrl,
-    isTizen,
-    isSearchActive,
-    isSearchTyping,
-    handleBack,
-    handlePageChange,
-    cycleSort,
-    handleContentTypeChange,
-    handleClearWatched,
-    contentType,
-    checkAndFetchNextPage,
-    getFocusableElements,
-    getFirstContentIndex,
-    setFocusedIndex,
-  ]);
+  }, [checkAndFetchNextPage, getFirstContentIndex]); // stable: registered once
 
+  // ── DOM FOCUS APPLICATION: O(1) class swap — only touch 2 elements per step ─
   useEffect(() => {
     if (streamUrl || (isTizen && isSearchActive)) return;
 
     const timer = setTimeout(() => {
-      const focusable = getFocusableElements();
-      if (focusable.length === 0) return;
+      let focusable = focusableCacheRef.current;
+      if (focusable.length === 0) {
+        rebuildFocusableCache();
+        focusable = focusableCacheRef.current;
+        if (focusable.length === 0) return;
+      }
 
       let targetIndex = focusedIndex;
       if (targetIndex === null) {
@@ -462,12 +566,17 @@ export function useTVFocus({
         return;
       }
 
-      // Sync index if the previously focused element is still in the document but its index has shifted
-      // Only run this if focusedIndex itself hasn't changed via navigation (i.e., it matches lastFocusedIndexRef.current)
+      // Sync index if the DOM-focused element shifted position
       if (targetIndex === lastFocusedIndexRef.current) {
-        const activeEl = (document.activeElement as HTMLElement) || document.querySelector('.focused');
-        if (activeEl && (activeEl.getAttribute('data-focusable') === 'true' || activeEl.classList.contains('focused'))) {
-          const activeIdx = focusable.indexOf(activeEl as HTMLElement);
+        const activeEl =
+          (document.activeElement as HTMLElement) ||
+          (document.querySelector('.focused') as HTMLElement);
+        if (
+          activeEl &&
+          (activeEl.getAttribute('data-focusable') === 'true' ||
+            activeEl.classList.contains('focused'))
+        ) {
+          const activeIdx = focusable.indexOf(activeEl);
           if (activeIdx !== -1 && activeIdx !== targetIndex) {
             setFocusedIndex(activeIdx);
             lastFocusedIndexRef.current = activeIdx;
@@ -481,34 +590,36 @@ export function useTVFocus({
         setFocusedIndex(targetIndex);
       }
 
-      focusable.forEach((el, i) => {
-        if (i === targetIndex) {
-          el.classList.add('focused');
-          if (shouldScroll.current) {
-            el.focus();
-            if (el.closest('header')) {
-              window.scrollTo({
-                top: 0,
-                behavior: 'smooth',
-              });
-            } else {
-              el.scrollIntoView({
-                behavior: 'smooth',
-                block: 'nearest',
-                inline: 'center',
-              });
-            }
-            shouldScroll.current = false;
-          } else {
-            el.focus({ preventScroll: true });
-          }
-        } else {
-          el.classList.remove('focused');
-        }
-      });
+      const newEl = focusable[targetIndex];
+      const oldEl = lastFocusedElRef.current;
 
+      // ── Perf Fix #4: only update the 2 affected elements, not all N ──
+      if (oldEl && oldEl !== newEl) {
+        oldEl.classList.remove('focused');
+      }
+      if (newEl) {
+        newEl.classList.add('focused');
+
+        if (shouldScroll.current) {
+          if (newEl.closest('header')) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            newEl.scrollIntoView({
+              behavior: 'smooth',
+              block: 'nearest',
+              inline: 'center',
+            });
+          }
+          newEl.focus();
+          shouldScroll.current = false;
+        } else {
+          newEl.focus({ preventScroll: true });
+        }
+      }
+
+      lastFocusedElRef.current = newEl || null;
       lastFocusedIndexRef.current = targetIndex;
-    }, 50);
+    }, 80); // ── Perf Fix #6: 50ms → 80ms to avoid overlapping timer cascade
 
     return () => clearTimeout(timer);
   }, [
@@ -517,10 +628,31 @@ export function useTVFocus({
     streamUrl,
     isTizen,
     isSearchActive,
-    getFocusableElements,
     getFirstContentIndex,
     setFocusedIndex,
+    rebuildFocusableCache,
   ]);
+
+  // Restore focus if the document body or some non-focusable element gets focused
+  useEffect(() => {
+    const handleFocus = () => {
+      if (streamUrlRef.current) return;
+      const activeEl = document.activeElement;
+      if (!activeEl || activeEl === document.body) {
+        const focusable = focusableCacheRef.current;
+        const targetIndex = focusedIndexRef.current ?? 0;
+        if (focusable[targetIndex]) {
+          focusable[targetIndex].focus({ preventScroll: true });
+        }
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('focusin', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('focusin', handleFocus);
+    };
+  }, []);
 
   return {
     isSearchActive,

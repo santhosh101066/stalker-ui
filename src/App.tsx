@@ -4,27 +4,35 @@ import 'react-toastify/dist/ReactToastify.css';
 import '@/App.css';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import Home from '@/components/pages/Home';
-import Login from '@/components/pages/Login';
-import Verify from '@/components/pages/Verify';
 import { Loader2 } from 'lucide-react';
-
 import { URL_PATHS } from '@/services/api';
 
 import { Header } from '@/components/organisms/Header';
-import Admin from '@/components/organisms/Admin';
 import VideoPlayer from '@/components/organisms/VideoPlayer';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import MainContentGrid from '@/components/organisms/MainContentGrid';
 import DetailModal from '@/components/organisms/DetailModal';
+
+const Home = React.lazy(() => import('@/components/pages/Home'));
+const Login = React.lazy(() => import('@/components/pages/Login'));
+const Verify = React.lazy(() => import('@/components/pages/Verify'));
+const Admin = React.lazy(() => import('@/components/organisms/Admin'));
 
 import { useMediaLibrary, initialContext } from '@/hooks/useMediaLibrary';
 import { useAppNavigation } from '@/hooks/useAppNavigation';
 import { useTVFocus } from '@/hooks/useTVFocus';
 import { useCastReceiver } from '@/hooks/useCastReceiver';
 import { isTizenDevice } from './utils/helpers';
+import { ServerConnectionGuard } from '@/components/organisms/ServerConnectionGuard';
 import type { MediaItem } from '@/types';
-import { getMedia, getSeries, getChannels, type CarouselSlide } from '@/services/services';
+import {
+  getMedia,
+  getSeries,
+  getChannels,
+  type CarouselSlide,
+  deleteUserProgress,
+  getUserProgress,
+} from '@/services/services';
 
 function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const isTizen = isTizenDevice();
@@ -74,6 +82,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     carouselSlides,
     progressRecords,
     providerKey,
+    setCwRefreshKey,
   } = useMediaLibrary();
 
   const {
@@ -94,6 +103,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     startPlayback,
     focusedIndex,
     setFocusedIndex,
+    isResolving,
   } = useAppNavigation(
     context,
     items,
@@ -114,6 +124,43 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const onClearWatched = useCallback(
     () => handleClearWatched(setConfirmModal),
     [handleClearWatched]
+  );
+
+  const handleDeleteProgress = useCallback(
+    (item: MediaItem) => {
+      setConfirmModal({
+        isOpen: true,
+        title: 'Remove Watch History',
+        message: `Are you sure you want to remove "${item.title || item.name}" from your watch history?`,
+        isDestructive: true,
+        onConfirm: async () => {
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+          try {
+            await deleteUserProgress(item.id);
+            const records = await getUserProgress();
+            for (const record of records) {
+              const entry = record.meta;
+              if (
+                entry &&
+                (entry.id === item.id ||
+                  entry.itemId === item.id ||
+                  entry.mediaId === item.id ||
+                  record.mediaId === item.id)
+              ) {
+                await deleteUserProgress(record.mediaId);
+              }
+            }
+            toast.success('Removed watch history for this item.');
+            setCwRefreshKey((prev) => prev + 1);
+            fetchData(context, contentType);
+          } catch (err) {
+            console.error('Failed to delete progress:', err);
+            toast.error('Failed to remove watch history.');
+          }
+        },
+      });
+    },
+    [context, contentType, fetchData, setCwRefreshKey]
   );
 
   const {
@@ -151,6 +198,14 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   );
 
   React.useEffect(() => {
+    if (isTizen) {
+      document.body.classList.add('tizen-device');
+    } else {
+      document.body.classList.remove('tizen-device');
+    }
+  }, [isTizen]);
+
+  React.useEffect(() => {
     if (detailItem) {
       window.history.pushState({ modal: 'detail' }, '');
       detailHistoryPushed.current = true;
@@ -161,7 +216,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
 
   React.useEffect(() => {
     if (streamUrl) {
-      scrollPositionRef.current = window.scrollY || document.documentElement.scrollTop;
+      scrollPositionRef.current =
+        window.scrollY || document.documentElement.scrollTop;
     } else if (scrollPositionRef.current > 0) {
       const savedPosition = scrollPositionRef.current;
       setTimeout(() => {
@@ -233,7 +289,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
             throw new Error('Movie not found');
           }
         } else if (slide.mediaType === 'series') {
-          const res = await getSeries({ movieId: slide.mediaId, category: '*' });
+          const res = await getSeries({
+            movieId: slide.mediaId,
+            category: '*',
+          });
           if (res.data && res.data.length > 0) {
             resolvedItem = {
               ...res.data[0],
@@ -379,6 +438,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 providerKey={providerKey}
                 isCategoriesOpen={isCategoriesOpen}
                 setIsCategoriesOpen={setIsCategoriesOpen}
+                onDeleteProgress={handleDeleteProgress}
               />
             </main>
           </div>
@@ -425,8 +485,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               }
 
               const isSeries = item.is_episode ? '1' : '0';
-              const cmdParam = downloadItem.cmd ? `&cmd=${encodeURIComponent(downloadItem.cmd)}` : '';
-              
+              const cmdParam = downloadItem.cmd
+                ? `&cmd=${encodeURIComponent(downloadItem.cmd)}`
+                : '';
+
               let seriesVal = '';
               if (item.series_number !== undefined) {
                 seriesVal = String(item.series_number);
@@ -437,7 +499,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
 
               const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
               const downloadUrl = `${baseUrl}/api/v2/download?id=${downloadItem.id}&isSeries=${isSeries}${seriesParam}${cmdParam}`;
-              
+
               window.open(downloadUrl, '_blank');
               toast.success('Download started!');
             } catch (err) {
@@ -456,6 +518,14 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
         onCancel={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
         isDestructive={confirmModal.isDestructive}
       />
+      {isResolving && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-md">
+          <Loader2 className="h-12 w-12 animate-spin text-blue-500" />
+          <p className="mt-4 text-lg font-semibold text-white">
+            Resolving stream URL...
+          </p>
+        </div>
+      )}
     </>
   );
 }
@@ -470,8 +540,8 @@ function ProtectedRoute({ children, adminOnly = false }: ProtectedRouteProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 flex justify-center items-center font-sans text-gray-200">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 font-sans text-gray-200">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
       </div>
     );
   }
@@ -492,32 +562,40 @@ export default function App() {
   const navigate = useNavigate();
 
   return (
-    <>
-      <Routes>
-        <Route path="/home" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/reset-password" element={<Login />} />
-        <Route path="/verify" element={<Verify />} />
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <TVPortal onShowAdmin={() => navigate('/admin')} />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute adminOnly>
-              <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 font-sans text-gray-200">
-                <Admin onBack={() => navigate('/')} />
-              </div>
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+    <ServerConnectionGuard>
+      <React.Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 font-sans text-gray-200">
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/home" element={<Home />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/reset-password" element={<Login />} />
+          <Route path="/verify" element={<Verify />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <TVPortal onShowAdmin={() => navigate('/admin')} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute adminOnly>
+                <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 font-sans text-gray-200">
+                  <Admin onBack={() => navigate('/')} />
+                </div>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </React.Suspense>
       <ToastContainer
         position="bottom-right"
         autoClose={4000}
@@ -529,14 +607,19 @@ export default function App() {
         draggable
         pauseOnHover
         theme="dark"
-        toastClassName={(context) =>
-          "relative flex p-1 min-h-[60px] rounded-2xl justify-between overflow-hidden cursor-pointer bg-[#0b0f19] border border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.4)] text-gray-200 mb-3 " +
-          (context?.type === 'success' ? 'border-l-4 border-l-emerald-500' : 
-           context?.type === 'error' ? 'border-l-4 border-l-red-500' : 
-           'border-l-4 border-l-[#3b82f6]') // Matching your app's electric blue
+        toastClassName={
+          (context) =>
+            'relative flex p-1 min-h-[60px] rounded-2xl justify-between overflow-hidden cursor-pointer bg-[#0b0f19] border border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.4)] text-gray-200 mb-3 ' +
+            (context?.type === 'success'
+              ? 'border-l-4 border-l-emerald-500'
+              : context?.type === 'error'
+                ? 'border-l-4 border-l-red-500'
+                : 'border-l-4 border-l-[#3b82f6]') // Matching your app's electric blue
         }
-        bodyClassName={() => "text-sm font-medium p-3 flex items-start text-gray-300"}
+        bodyClassName={() =>
+          'text-sm font-medium p-3 flex items-start text-gray-300'
+        }
       />
-    </>
+    </ServerConnectionGuard>
   );
 }

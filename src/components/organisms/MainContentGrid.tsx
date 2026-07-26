@@ -41,6 +41,7 @@ interface MainContentGridProps {
   providerKey?: string;
   isCategoriesOpen?: boolean;
   setIsCategoriesOpen?: (open: boolean) => void;
+  onDeleteProgress?: (item: MediaItem) => void;
 }
 
 const MainContentGrid = React.memo(
@@ -69,6 +70,7 @@ const MainContentGrid = React.memo(
     providerKey = 'default',
     isCategoriesOpen = false,
     setIsCategoriesOpen = () => {},
+    onDeleteProgress,
   }: MainContentGridProps) => {
     const isTizen = isTizenDevice();
     const isEpisodeList =
@@ -97,7 +99,8 @@ const MainContentGrid = React.memo(
       }));
     }, [items, isEpisodeList, currentSeriesItem]);
 
-    const isRootVod = contentType !== 'tv' && !context.search && !context.movieId;
+    const isRootVod =
+      contentType !== 'tv' && !context.search && !context.movieId;
 
     if (loading && items.length === 0 && !isRootVod) return <LoadingSpinner />;
 
@@ -135,7 +138,10 @@ const MainContentGrid = React.memo(
           <>
             {isRootVod && carouselSlides.length > 0 && (
               <div data-focus-group="carousel">
-                <WelcomeCarousel slides={carouselSlides} onAction={handleCarouselAction} />
+                <WelcomeCarousel
+                  slides={carouselSlides}
+                  onAction={handleCarouselAction}
+                />
               </div>
             )}
 
@@ -143,6 +149,7 @@ const MainContentGrid = React.memo(
               <ContinueWatching
                 onClick={handleItemClick}
                 refreshKey={cwRefreshKey}
+                onHold={onDeleteProgress}
               />
             )}
 
@@ -184,7 +191,9 @@ const MainContentGrid = React.memo(
                     />
                   ) : isEpisodeList ? (
                     (() => {
-                      const record = progressRecords.find((r) => String(r.mediaId) === String(item.id));
+                      const record = progressRecords.find(
+                        (r) => String(r.mediaId) === String(item.id)
+                      );
                       return (
                         <EpisodeCard
                           key={`${item.id}-${index}`}
@@ -196,7 +205,9 @@ const MainContentGrid = React.memo(
                     })()
                   ) : (
                     (() => {
-                      const record = progressRecords.find((r) => String(r.mediaId) === String(item.id));
+                      const record = progressRecords.find(
+                        (r) => String(r.mediaId) === String(item.id)
+                      );
                       return (
                         <MediaCard
                           key={`${item.id}-${index}`}
@@ -204,6 +215,7 @@ const MainContentGrid = React.memo(
                           onClick={handleItemClick}
                           isCompleted={record?.completed}
                           progressPercent={record?.meta?.progressPercent}
+                          onHold={record ? onDeleteProgress : undefined}
                         />
                       );
                     })()
@@ -225,7 +237,7 @@ const MainContentGrid = React.memo(
 
         {(totalItemsCount === 0 || items.length < totalItemsCount) &&
           contentType !== 'tv' && (
-            <div className="w-full py-8 flex flex-col items-center justify-center">
+            <div className="flex w-full flex-col items-center justify-center py-8">
               {loading && items.length > 0 && (
                 <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-t-2 border-blue-500"></div>
               )}

@@ -3,7 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/services/api';
 import { toast } from 'react-toastify';
-import { Loader2, RefreshCw, KeyRound, Mail, ShieldAlert, User, Check } from 'lucide-react';
+import {
+  Loader2,
+  RefreshCw,
+  KeyRound,
+  Mail,
+  ShieldAlert,
+  User,
+  Check,
+} from 'lucide-react';
 import { isTizenDevice } from '@/utils/helpers';
 
 interface DeviceCodeResponse {
@@ -38,27 +46,34 @@ export default function Login() {
         toast.error('Full Name, email and password are required');
         return;
       }
-      const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+      const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
       if (!passwordRegex.test(passwordInput)) {
         toast.error('Password is not matching its criteria');
         return;
       }
       setCredsLoading(true);
       try {
-        const response = await api.post<{ success: boolean; message: string }>('/auth/signup', {
-          name: nameInput.trim(),
-          email: emailInput.trim(),
-          password: passwordInput,
-        });
+        const response = await api.post<{ success: boolean; message: string }>(
+          '/auth/signup',
+          {
+            name: nameInput.trim(),
+            email: emailInput.trim(),
+            password: passwordInput,
+          }
+        );
         toast.success(response.data.message || 'Signup successful!');
-        setSignupSuccess(response.data.message || 'Signup successful! Please wait for administrator approval.');
+        setSignupSuccess(
+          response.data.message ||
+            'Signup successful! Please wait for administrator approval.'
+        );
         setNameInput('');
         setPasswordInput('');
       } catch (err) {
         const error = err as Error;
         let message = error.message;
         if (message.includes('Request failed:')) {
-          message = 'Signup failed. Email might already be registered or inputs are invalid.';
+          message =
+            'Signup failed. Email might already be registered or inputs are invalid.';
         }
         setCredsError(message || 'Signup failed');
       } finally {
@@ -109,14 +124,21 @@ export default function Login() {
     }
     setCredsLoading(true);
     try {
-      const res = await api.post<{ success: boolean; message: string }>('/auth/forgot-password', {
-        email: emailInput.trim(),
-      });
+      const res = await api.post<{ success: boolean; message: string }>(
+        '/auth/forgot-password',
+        {
+          email: emailInput.trim(),
+        }
+      );
       toast.success(res.data.message || 'Reset email sent successfully!');
-      setSignupSuccess(res.data.message || 'If an account exists, a reset link has been sent to your email.');
+      setSignupSuccess(
+        res.data.message ||
+          'If an account exists, a reset link has been sent to your email.'
+      );
       setEmailInput('');
-    } catch (err: any) {
-      setCredsError(err.message || 'Failed to request password reset link.');
+    } catch (err) {
+      const error = err as { message?: string };
+      setCredsError(error.message || 'Failed to request password reset link.');
     } finally {
       setCredsLoading(false);
     }
@@ -133,7 +155,7 @@ export default function Login() {
       return;
     }
 
-    const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+    const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
     if (!passwordRegex.test(passwordInput)) {
       toast.error('Password is not matching its criteria');
       return;
@@ -141,16 +163,20 @@ export default function Login() {
 
     setCredsLoading(true);
     try {
-      const res = await api.post<{ success: boolean; message: string }>('/auth/reset-password', {
-        token,
-        password: passwordInput,
-      });
+      const res = await api.post<{ success: boolean; message: string }>(
+        '/auth/reset-password',
+        {
+          token,
+          password: passwordInput,
+        }
+      );
       toast.success(res.data.message || 'Password reset successfully!');
       toast.info('You can now log in with your new password.');
       setPasswordInput('');
       setActiveTab('web');
-    } catch (err: any) {
-      setCredsError(err.message || 'Failed to reset password.');
+    } catch (err) {
+      const error = err as { message?: string };
+      setCredsError(error.message || 'Failed to reset password.');
     } finally {
       setCredsLoading(false);
     }
@@ -176,11 +202,19 @@ export default function Login() {
     }
   }, [searchParams]);
 
+  // TV Device flow state
+  const [deviceFlow, setDeviceFlow] = useState<DeviceCodeResponse | null>(null);
+  const [deviceStatus, setDeviceStatus] = useState<
+    'pending' | 'expired' | 'loading'
+  >('loading');
+  const pollIntervalRef = useRef<number | null>(null);
+
   // Spatial arrow-key keyboard navigation for Login form inputs, tabs, and buttons
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const active = document.activeElement as HTMLElement;
-      const focusableSelectors = 'input, button, [role="button"], a, #google-signin-btn';
+      const focusableSelectors =
+        'input, button, [role="button"], a, #google-signin-btn';
       const focusables = Array.from(
         document.querySelectorAll(focusableSelectors)
       ).filter((el) => {
@@ -207,50 +241,61 @@ export default function Login() {
         e.preventDefault();
         const nextIdx = index + 1 < focusables.length ? index + 1 : 0;
         focusables[nextIdx].focus();
+      } else if (e.key === 'Enter') {
+        // If focusing a button or links, trigger click on enter key press
+        if (
+          active &&
+          (active.tagName === 'BUTTON' ||
+            active.getAttribute('role') === 'button' ||
+            active.tagName === 'A')
+        ) {
+          e.preventDefault();
+          active.click();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTab, isSignUp]);
+  }, [activeTab, isSignUp, deviceStatus]);
 
   // Google Sign-In button rendering
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
-
-  // TV Device flow state
-  const [deviceFlow, setDeviceFlow] = useState<DeviceCodeResponse | null>(null);
-  const [deviceStatus, setDeviceStatus] = useState<'pending' | 'expired' | 'loading'>('loading');
-  const pollIntervalRef = useRef<number | null>(null);
 
   interface GoogleCredentialResponse {
     credential: string;
   }
 
   // Handle Google Token Callback
-  const handleCredentialResponse = useCallback(async (response: GoogleCredentialResponse) => {
-    setGoogleLoading(true);
-    try {
-      await loginWithGoogle(response.credential);
-      toast.success('Successfully logged in!');
-      navigate(redirectPath);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      // Extract the exact error message sent from the backend response
-      const backendMessage = err.response?.data?.error;
-      const defaultMessage = err.message || 'Authentication failed. Make sure your email is pre-registered.';
+  const handleCredentialResponse = useCallback(
+    async (response: GoogleCredentialResponse) => {
+      setGoogleLoading(true);
+      try {
+        await loginWithGoogle(response.credential);
+        toast.success('Successfully logged in!');
+        navigate(redirectPath);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } catch (err: any) {
+        // Extract the exact error message sent from the backend response
+        const backendMessage = err.response?.data?.error;
+        const defaultMessage =
+          err.message ||
+          'Authentication failed. Make sure your email is pre-registered.';
 
-      // Prioritize displaying the backend message if it exists
-      if (backendMessage) {
-        // You can change this to toast.info if you want it to look less like a critical error
-        toast.error(backendMessage); 
-      } else {
-        toast.error(defaultMessage);
+        // Prioritize displaying the backend message if it exists
+        if (backendMessage) {
+          // You can change this to toast.info if you want it to look less like a critical error
+          toast.error(backendMessage);
+        } else {
+          toast.error(defaultMessage);
+        }
+      } finally {
+        setGoogleLoading(false);
       }
-    } finally {
-      setGoogleLoading(false);
-    }
-  }, [loginWithGoogle, navigate, redirectPath]);
+    },
+    [loginWithGoogle, navigate, redirectPath]
+  );
 
   // Setup Google Sign-in button
   useEffect(() => {
@@ -260,8 +305,20 @@ export default function Login() {
       google?: {
         accounts?: {
           id?: {
-            initialize: (config: { client_id: string; callback: (res: GoogleCredentialResponse) => void }) => void;
-            renderButton: (el: HTMLElement, opts: { theme: string; size: string; text: string; shape: string; width: string }) => void;
+            initialize: (config: {
+              client_id: string;
+              callback: (res: GoogleCredentialResponse) => void;
+            }) => void;
+            renderButton: (
+              el: HTMLElement,
+              opts: {
+                theme: string;
+                size: string;
+                text: string;
+                shape: string;
+                width: string;
+              }
+            ) => void;
           };
         };
       };
@@ -298,7 +355,12 @@ export default function Login() {
 
     pollIntervalRef.current = window.setInterval(async () => {
       try {
-        const response = await api.post<{ status: 'pending' | 'authorized' | 'expired'; accessToken?: string; refreshToken?: string; user?: { id: number; email: string; name: string; role: string } }>('/auth/device/poll', {
+        const response = await api.post<{
+          status: 'pending' | 'authorized' | 'expired';
+          accessToken?: string;
+          refreshToken?: string;
+          user?: { id: number; email: string; name: string; role: string };
+        }>('/auth/device/poll', {
           deviceCode,
         });
 
@@ -306,12 +368,12 @@ export default function Login() {
           const { status, accessToken, refreshToken, user } = response.data;
           if (status === 'authorized' && accessToken && refreshToken && user) {
             clearInterval(pollIntervalRef.current!);
-            
+
             // Set context auth state
             localStorage.setItem('auth_token', accessToken);
             localStorage.setItem('refresh_token', refreshToken);
             localStorage.setItem('auth_user', JSON.stringify(user));
-            
+
             toast.success(`Logged in as ${user.name}`);
             window.location.reload(); // Reload triggers AuthProvider init
           } else if (status === 'expired') {
@@ -367,18 +429,17 @@ export default function Login() {
     length: passwordInput.length >= 8,
     capital: /[A-Z]/.test(passwordInput),
     number: /\d/.test(passwordInput),
-    special: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(passwordInput),
+    special: /[^A-Za-z0-9]/.test(passwordInput),
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 flex flex-col justify-center items-center px-4 font-sans text-gray-200">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl flex flex-col items-center">
-        
+    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 px-4 font-sans text-gray-200">
+      <div className="flex w-full max-w-md flex-col items-center rounded-3xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
         {/* Logo */}
-        <div className="flex items-center mb-6">
+        <div className="mb-6 flex items-center">
           <img
             src="stalker-logo.svg"
-            className="w-28 sm:w-32 cursor-pointer"
+            className="w-28 cursor-pointer sm:w-32"
             alt="Stalker Logo"
             onClick={() => navigate('/')}
           />
@@ -386,23 +447,23 @@ export default function Login() {
 
         {/* Tab Switcher */}
         {(activeTab === 'web' || activeTab === 'tv') && (
-          <div className="flex w-full bg-slate-950 p-1.5 rounded-2xl border border-slate-800/80 mb-6">
+          <div className="mb-6 flex w-full rounded-2xl border border-slate-800/80 bg-slate-950 p-1.5">
             <button
               onClick={() => setActiveTab('web')}
-              className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all duration-300 cursor-pointer ${
+              className={`flex-1 cursor-pointer rounded-xl py-2.5 text-xs font-bold transition-all duration-300 ${
                 activeTab === 'web'
                   ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/10'
-                  : 'text-gray-400 hover:text-gray-255'
+                  : 'hover:text-gray-255 text-gray-400'
               }`}
             >
               Credentials
             </button>
             <button
               onClick={() => setActiveTab('tv')}
-              className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all duration-300 cursor-pointer ${
+              className={`flex-1 cursor-pointer rounded-xl py-2.5 text-xs font-bold transition-all duration-300 ${
                 activeTab === 'tv'
                   ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/10'
-                  : 'text-gray-400 hover:text-gray-255'
+                  : 'hover:text-gray-255 text-gray-400'
               }`}
             >
               Sign-in via QR
@@ -412,22 +473,27 @@ export default function Login() {
 
         {/* Web Tab Content */}
         {activeTab === 'web' && (
-          <div className="w-full flex flex-col py-2 text-left">
-            <h2 className="text-xl font-bold text-center mb-2">
+          <div className="flex w-full flex-col py-2 text-left">
+            <h2 className="mb-2 text-center text-xl font-bold">
               {isSignUp ? 'Create Account' : 'Welcome Back'}
             </h2>
-            <p className="text-gray-400 text-sm text-center mb-6">
+            <p className="mb-6 text-center text-sm text-gray-400">
               {isSignUp
                 ? 'Sign up to request access to the streaming portal.'
                 : 'Sign in with your email credentials or Google account.'}
             </p>
 
-            <form onSubmit={handleCredentialsSubmit} className="space-y-4 w-full">
+            <form
+              onSubmit={handleCredentialsSubmit}
+              className="w-full space-y-4"
+            >
               {isSignUp && (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Full Name</label>
+                  <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                    Full Name
+                  </label>
                   <div className="relative">
-                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-550" />
+                    <User className="text-gray-550 absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
                     <input
                       type="text"
                       value={nameInput}
@@ -437,7 +503,7 @@ export default function Login() {
                         setSignupSuccess(null);
                       }}
                       placeholder="John Doe"
-                      className="w-full bg-slate-950 border border-slate-800 hover:border-slate-750 focus:border-indigo-500 rounded-2xl py-3 pl-11 pr-4 text-sm text-gray-200 focus:outline-none transition-all duration-300"
+                      className="hover:border-slate-750 w-full rounded-2xl border border-slate-800 bg-slate-950 py-3 pl-11 pr-4 text-sm text-gray-200 transition-all duration-300 focus:border-indigo-500 focus:outline-none"
                       required
                     />
                   </div>
@@ -445,9 +511,11 @@ export default function Login() {
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Email Address</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  Email Address
+                </label>
                 <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-550" />
+                  <Mail className="text-gray-550 absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
                   <input
                     type="email"
                     value={emailInput}
@@ -457,16 +525,18 @@ export default function Login() {
                       setSignupSuccess(null);
                     }}
                     placeholder="name@example.com"
-                    className="w-full bg-slate-950 border border-slate-800 hover:border-slate-750 focus:border-indigo-500 rounded-2xl py-3 pl-11 pr-4 text-sm text-gray-200 focus:outline-none transition-all duration-300"
+                    className="hover:border-slate-750 w-full rounded-2xl border border-slate-800 bg-slate-950 py-3 pl-11 pr-4 text-sm text-gray-200 transition-all duration-300 focus:border-indigo-500 focus:outline-none"
                     required
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Password</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  Password
+                </label>
                 <div className="relative">
-                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-550" />
+                  <KeyRound className="text-gray-550 absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
                   <input
                     type="password"
                     value={passwordInput}
@@ -476,70 +546,98 @@ export default function Login() {
                       setSignupSuccess(null);
                     }}
                     placeholder="••••••••"
-                    className="w-full bg-slate-950 border border-slate-800 hover:border-slate-750 focus:border-indigo-500 rounded-2xl py-3 pl-11 pr-4 text-sm text-gray-200 focus:outline-none transition-all duration-300"
+                    className="hover:border-slate-750 w-full rounded-2xl border border-slate-800 bg-slate-950 py-3 pl-11 pr-4 text-sm text-gray-200 transition-all duration-300 focus:border-indigo-500 focus:outline-none"
                     required
                   />
                 </div>
               </div>
 
               {isSignUp && passwordInput.length > 0 && (
-                <div className="space-y-1 bg-slate-950/40 p-3.5 rounded-2xl border border-slate-800/80 text-xs">
+                <div className="space-y-1 rounded-2xl border border-slate-800/80 bg-slate-950/40 p-3.5 text-xs">
                   <div className="flex items-center space-x-2">
                     {passChecks.length ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.length ? "text-gray-300" : "text-gray-500"}>At least 8 characters</span>
+                    <span
+                      className={
+                        passChecks.length ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      At least 8 characters
+                    </span>
                   </div>
                   <div className="flex items-center space-x-2">
                     {passChecks.capital ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.capital ? "text-gray-300" : "text-gray-500"}>One capital letter</span>
+                    <span
+                      className={
+                        passChecks.capital ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      One capital letter
+                    </span>
                   </div>
                   <div className="flex items-center space-x-2">
                     {passChecks.number ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.number ? "text-gray-300" : "text-gray-500"}>One number</span>
+                    <span
+                      className={
+                        passChecks.number ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      One number
+                    </span>
                   </div>
                   <div className="flex items-center space-x-2">
                     {passChecks.special ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.special ? "text-gray-300" : "text-gray-500"}>One special character</span>
+                    <span
+                      className={
+                        passChecks.special ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      One special character
+                    </span>
                   </div>
                 </div>
               )}
 
               {credsError && (
-                <div className="w-full bg-red-500/10 border border-red-500/20 rounded-2xl p-4 flex items-start space-x-3 text-left">
-                  <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                  <span className="text-sm text-red-400 leading-snug">{credsError}</span>
+                <div className="flex w-full items-start space-x-3 rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-left">
+                  <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                  <span className="text-sm leading-snug text-red-400">
+                    {credsError}
+                  </span>
                 </div>
               )}
 
               {signupSuccess && (
-                <div className="w-full bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex items-start space-x-3 text-left">
-                  <span className="text-sm text-emerald-400 leading-snug">{signupSuccess}</span>
+                <div className="flex w-full items-start space-x-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-left">
+                  <span className="text-sm leading-snug text-emerald-400">
+                    {signupSuccess}
+                  </span>
                 </div>
               )}
 
               <button
                 type="submit"
                 disabled={credsLoading}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-semibold transition-all duration-300 shadow-xl shadow-indigo-600/10 hover:shadow-indigo-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                className="flex w-full cursor-pointer items-center justify-center space-x-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 py-3.5 font-semibold text-white shadow-xl shadow-indigo-600/10 transition-all duration-300 hover:from-indigo-400 hover:to-violet-500 hover:shadow-indigo-500/20 disabled:opacity-50"
               >
                 {credsLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     <span>{isSignUp ? 'Signing Up...' : 'Signing In...'}</span>
                   </>
                 ) : (
@@ -550,22 +648,28 @@ export default function Login() {
 
             <div className="mt-4 text-center text-sm">
               <span className="text-gray-400">
-                {isSignUp ? 'Already have an account?' : "Don't have an account?"}
+                {isSignUp
+                  ? 'Already have an account?'
+                  : "Don't have an account?"}
               </span>
               <button
                 onClick={toggleMode}
-                className="text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer underline ml-1 bg-transparent border-none p-0 inline focus:outline-none"
+                className="ml-1 inline cursor-pointer border-none bg-transparent p-0 font-semibold text-indigo-400 underline hover:text-indigo-300 focus:outline-none"
               >
                 {isSignUp ? 'Log In' : 'Sign Up'}
               </button>
             </div>
 
             {!isSignUp && (
-              <div className="text-center mt-2">
+              <div className="mt-2 text-center">
                 <button
                   type="button"
-                  onClick={() => { setActiveTab('forgot'); setCredsError(null); setSignupSuccess(null); }}
-                  className="text-xs text-gray-400 hover:text-indigo-400 transition-colors duration-250 cursor-pointer"
+                  onClick={() => {
+                    setActiveTab('forgot');
+                    setCredsError(null);
+                    setSignupSuccess(null);
+                  }}
+                  className="duration-250 cursor-pointer text-xs text-gray-400 transition-colors hover:text-indigo-400"
                 >
                   Forgot password?
                 </button>
@@ -574,19 +678,27 @@ export default function Login() {
 
             {!isSignUp && (
               <>
-                <div className="relative flex py-5 items-center w-full">
+                <div className="relative flex w-full items-center py-5">
                   <div className="flex-grow border-t border-slate-800/80"></div>
-                  <span className="flex-shrink mx-4 text-gray-500 text-xs font-semibold uppercase tracking-wider">or sign in with</span>
+                  <span className="mx-4 flex-shrink text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    or sign in with
+                  </span>
                   <div className="flex-grow border-t border-slate-800/80"></div>
                 </div>
 
                 {googleLoading ? (
-                  <div className="flex flex-col items-center space-y-3 py-2 w-full">
-                     <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" />
-                     <span className="text-xs text-gray-500">Verifying credentials...</span>
+                  <div className="flex w-full flex-col items-center space-y-3 py-2">
+                    <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
+                    <span className="text-xs text-gray-500">
+                      Verifying credentials...
+                    </span>
                   </div>
                 ) : (
-                  <div ref={googleBtnRef} id="google-signin-btn" className="w-full flex justify-center min-h-[44px]"></div>
+                  <div
+                    ref={googleBtnRef}
+                    id="google-signin-btn"
+                    className="flex min-h-[44px] w-full justify-center"
+                  ></div>
                 )}
               </>
             )}
@@ -595,55 +707,63 @@ export default function Login() {
 
         {/* TV Tab Content */}
         {activeTab === 'tv' && (
-          <div className="w-full flex flex-col items-center py-2">
-            <h2 className="text-xl font-bold mb-2">Sign In via QR Code</h2>
-            <p className="text-gray-400 text-sm text-center mb-6">
-              Scan the QR code or visit the link on another device to authorize this browser session.
+          <div className="flex w-full flex-col items-center py-2">
+            <h2 className="mb-2 text-xl font-bold">Sign In via QR Code</h2>
+            <p className="mb-6 text-center text-sm text-gray-400">
+              Scan the QR code or visit the link on another device to authorize
+              this browser session.
             </p>
 
             {deviceStatus === 'loading' && (
-              <div className="flex flex-col items-center py-10 space-y-4">
-                <Loader2 className="w-10 h-10 text-indigo-500 animate-spin" />
-                <span className="text-sm text-gray-500">Generating authorization codes...</span>
+              <div className="flex flex-col items-center space-y-4 py-10">
+                <Loader2 className="h-10 w-10 animate-spin text-indigo-500" />
+                <span className="text-sm text-gray-500">
+                  Generating authorization codes...
+                </span>
               </div>
             )}
 
             {deviceStatus === 'pending' && deviceFlow && (
-              <div className="flex flex-col items-center w-full space-y-6">
+              <div className="flex w-full flex-col items-center space-y-6">
                 {/* QR Code Container */}
-                <div className="p-3 bg-slate-950 border border-slate-800 rounded-2xl shadow-inner">
+                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-3 shadow-inner">
                   {qrCodeUrl && (
                     <img
                       src={qrCodeUrl}
                       alt="QR Code to scan"
-                      className="w-[180px] h-[180px] rounded-lg"
+                      className="h-[180px] w-[180px] rounded-lg"
                     />
                   )}
                 </div>
 
                 {/* User Authorization Code */}
-                <div className="text-center w-full bg-slate-950 border border-slate-800/80 rounded-2xl py-4">
-                  <div className="text-xs text-gray-500 tracking-wider uppercase mb-1">Authorization Code</div>
-                  <div className="text-3xl font-mono font-extrabold tracking-widest text-indigo-400 select-all">
+                <div className="w-full rounded-2xl border border-slate-800/80 bg-slate-950 py-4 text-center">
+                  <div className="mb-1 text-xs uppercase tracking-wider text-gray-500">
+                    Authorization Code
+                  </div>
+                  <div className="select-all font-mono text-3xl font-extrabold tracking-widest text-indigo-400">
                     {deviceFlow.userCode}
                   </div>
                 </div>
 
-                <div className="text-xs text-gray-500 flex items-center space-x-1.5">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                <div className="flex items-center space-x-1.5 text-xs text-gray-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" />
                   <span>Waiting for mobile authorization...</span>
                 </div>
               </div>
             )}
 
             {deviceStatus === 'expired' && (
-              <div className="flex flex-col items-center py-8 space-y-4 text-center">
-                <p className="text-red-400 text-sm">The authorization code has expired.</p>
+              <div className="flex flex-col items-center space-y-4 py-8 text-center">
+                <p className="text-sm text-red-400">
+                  The authorization code has expired.
+                </p>
                 <button
                   onClick={startTVDeviceFlow}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm transition-all duration-300 flex items-center space-x-2 shadow-lg shadow-indigo-600/10"
+                  data-focusable="true"
+                  className="flex items-center space-x-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/10 transition-all duration-300 hover:bg-indigo-500"
                 >
-                  <RefreshCw className="w-4 h-4" />
+                  <RefreshCw className="h-4 w-4" />
                   <span>Generate New Code</span>
                 </button>
               </div>
@@ -653,16 +773,23 @@ export default function Login() {
 
         {/* Forgot Password View */}
         {activeTab === 'forgot' && (
-          <div className="w-full flex flex-col py-2 text-left animate-in fade-in duration-200">
-            <h2 className="text-xl font-bold text-center mb-2">Reset Password</h2>
-            <p className="text-gray-400 text-sm text-center mb-6">
+          <div className="animate-in fade-in flex w-full flex-col py-2 text-left duration-200">
+            <h2 className="mb-2 text-center text-xl font-bold">
+              Reset Password
+            </h2>
+            <p className="mb-6 text-center text-sm text-gray-400">
               Enter your email address to request a secure password reset link.
             </p>
-            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4 w-full">
+            <form
+              onSubmit={handleForgotPasswordSubmit}
+              className="w-full space-y-4"
+            >
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Email Address</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  Email Address
+                </label>
                 <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-550" />
+                  <Mail className="text-gray-550 absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
                   <input
                     type="email"
                     value={emailInput}
@@ -672,33 +799,37 @@ export default function Login() {
                       setSignupSuccess(null);
                     }}
                     placeholder="name@example.com"
-                    className="w-full bg-slate-950 border border-slate-800 hover:border-slate-750 focus:border-indigo-500 rounded-2xl py-3 pl-11 pr-4 text-sm text-gray-200 focus:outline-none transition-all duration-300"
+                    className="hover:border-slate-750 w-full rounded-2xl border border-slate-800 bg-slate-950 py-3 pl-11 pr-4 text-sm text-gray-200 transition-all duration-300 focus:border-indigo-500 focus:outline-none"
                     required
                   />
                 </div>
               </div>
 
               {credsError && (
-                <div className="w-full bg-red-500/10 border border-red-500/20 rounded-2xl p-4 flex items-start space-x-3 text-left">
-                  <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                  <span className="text-sm text-red-400 leading-snug">{credsError}</span>
+                <div className="flex w-full items-start space-x-3 rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-left">
+                  <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                  <span className="text-sm leading-snug text-red-400">
+                    {credsError}
+                  </span>
                 </div>
               )}
 
               {signupSuccess && (
-                <div className="w-full bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex items-start space-x-3 text-left">
-                  <span className="text-sm text-emerald-400 leading-snug">{signupSuccess}</span>
+                <div className="flex w-full items-start space-x-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-left">
+                  <span className="text-sm leading-snug text-emerald-400">
+                    {signupSuccess}
+                  </span>
                 </div>
               )}
 
               <button
                 type="submit"
                 disabled={credsLoading}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-semibold transition-all duration-300 shadow-xl shadow-indigo-600/10 hover:shadow-indigo-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer text-sm"
+                className="flex w-full cursor-pointer items-center justify-center space-x-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 py-3.5 text-sm font-semibold text-white shadow-xl shadow-indigo-600/10 transition-all duration-300 hover:from-indigo-400 hover:to-violet-500 hover:shadow-indigo-500/20 disabled:opacity-50"
               >
                 {credsLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Sending Reset Link...</span>
                   </>
                 ) : (
@@ -709,8 +840,12 @@ export default function Login() {
 
             <div className="mt-6 text-center text-sm">
               <button
-                onClick={() => { setActiveTab('web'); setCredsError(null); setSignupSuccess(null); }}
-                className="text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer underline bg-transparent border-none p-0 inline focus:outline-none"
+                onClick={() => {
+                  setActiveTab('web');
+                  setCredsError(null);
+                  setSignupSuccess(null);
+                }}
+                className="inline cursor-pointer border-none bg-transparent p-0 font-semibold text-indigo-400 underline hover:text-indigo-300 focus:outline-none"
               >
                 Back to Login
               </button>
@@ -720,16 +855,23 @@ export default function Login() {
 
         {/* Reset Password View */}
         {activeTab === 'reset' && (
-          <div className="w-full flex flex-col py-2 text-left animate-in fade-in duration-200">
-            <h2 className="text-xl font-bold text-center mb-2">Create New Password</h2>
-            <p className="text-gray-400 text-sm text-center mb-6">
+          <div className="animate-in fade-in flex w-full flex-col py-2 text-left duration-200">
+            <h2 className="mb-2 text-center text-xl font-bold">
+              Create New Password
+            </h2>
+            <p className="mb-6 text-center text-sm text-gray-400">
               Enter your new secure password below to finalize your reset.
             </p>
-            <form onSubmit={handleResetPasswordSubmit} className="space-y-4 w-full">
+            <form
+              onSubmit={handleResetPasswordSubmit}
+              className="w-full space-y-4"
+            >
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">New Password</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  New Password
+                </label>
                 <div className="relative">
-                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-555" />
+                  <KeyRound className="text-gray-555 absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2" />
                   <input
                     type="password"
                     value={passwordInput}
@@ -739,64 +881,90 @@ export default function Login() {
                       setSignupSuccess(null);
                     }}
                     placeholder="••••••••"
-                    className="w-full bg-slate-950 border border-slate-800 hover:border-slate-750 focus:border-indigo-500 rounded-2xl py-3 pl-11 pr-4 text-sm text-gray-200 focus:outline-none transition-all duration-300"
+                    className="hover:border-slate-750 w-full rounded-2xl border border-slate-800 bg-slate-950 py-3 pl-11 pr-4 text-sm text-gray-200 transition-all duration-300 focus:border-indigo-500 focus:outline-none"
                     required
                   />
                 </div>
               </div>
 
               {passwordInput.length > 0 && (
-                <div className="space-y-1 bg-slate-950/40 p-3.5 rounded-2xl border border-slate-800/80 text-xs">
+                <div className="space-y-1 rounded-2xl border border-slate-800/80 bg-slate-950/40 p-3.5 text-xs">
                   <div className="flex items-center space-x-2">
                     {passChecks.length ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.length ? "text-gray-300" : "text-gray-500"}>At least 8 characters</span>
+                    <span
+                      className={
+                        passChecks.length ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      At least 8 characters
+                    </span>
                   </div>
                   <div className="flex items-center space-x-2">
                     {passChecks.capital ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.capital ? "text-gray-300" : "text-gray-500"}>One capital letter</span>
+                    <span
+                      className={
+                        passChecks.capital ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      One capital letter
+                    </span>
                   </div>
                   <div className="flex items-center space-x-2">
                     {passChecks.number ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.number ? "text-gray-300" : "text-gray-500"}>One number</span>
+                    <span
+                      className={
+                        passChecks.number ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      One number
+                    </span>
                   </div>
                   <div className="flex items-center space-x-2">
                     {passChecks.special ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="w-3.5 h-3.5 border border-slate-600 rounded-full shrink-0" />
+                      <div className="h-3.5 w-3.5 shrink-0 rounded-full border border-slate-600" />
                     )}
-                    <span className={passChecks.special ? "text-gray-300" : "text-gray-500"}>One special character</span>
+                    <span
+                      className={
+                        passChecks.special ? 'text-gray-300' : 'text-gray-500'
+                      }
+                    >
+                      One special character
+                    </span>
                   </div>
                 </div>
               )}
 
               {credsError && (
-                <div className="w-full bg-red-500/10 border border-red-500/20 rounded-2xl p-4 flex items-start space-x-3 text-left">
-                  <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                  <span className="text-sm text-red-400 leading-snug">{credsError}</span>
+                <div className="flex w-full items-start space-x-3 rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-left">
+                  <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                  <span className="text-sm leading-snug text-red-400">
+                    {credsError}
+                  </span>
                 </div>
               )}
 
               <button
                 type="submit"
                 disabled={credsLoading}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-semibold transition-all duration-300 shadow-xl shadow-indigo-600/10 hover:shadow-indigo-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer text-sm"
+                className="flex w-full cursor-pointer items-center justify-center space-x-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 py-3.5 text-sm font-semibold text-white shadow-xl shadow-indigo-600/10 transition-all duration-300 hover:from-indigo-400 hover:to-violet-500 hover:shadow-indigo-500/20 disabled:opacity-50"
               >
                 {credsLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Resetting Password...</span>
                   </>
                 ) : (

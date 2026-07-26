@@ -121,10 +121,14 @@ const VideoPlayerContent: React.FC = () => {
     };
 
     window.addEventListener('keydown', handleKeyDown, { capture: true });
-    window.addEventListener('pointerdown', handlePointerDown, { capture: true });
+    window.addEventListener('pointerdown', handlePointerDown, {
+      capture: true,
+    });
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
-      window.removeEventListener('pointerdown', handlePointerDown, { capture: true });
+      window.removeEventListener('pointerdown', handlePointerDown, {
+        capture: true,
+      });
     };
   }, []);
 
@@ -142,17 +146,21 @@ const VideoPlayerContent: React.FC = () => {
 
     const handlePause = () => {
       if (player.state?.waiting || player.waiting) {
-        console.log("[TV Recovery] Player paused while buffering, forcing play...");
+        console.log(
+          '[TV Recovery] Player paused while buffering, forcing play...'
+        );
         setTimeout(() => {
           player.play().catch((err: any) => {
-            console.error("[TV Recovery] Forced play failed:", err);
+            console.error('[TV Recovery] Forced play failed:', err);
           });
         }, 1000);
       }
     };
 
     const handleStalled = () => {
-      console.log("[TV Recovery] Stalled event detected, attempting play nudge...");
+      console.log(
+        '[TV Recovery] Stalled event detected, attempting play nudge...'
+      );
       if (player.paused) {
         player.play().catch(() => {});
       }
@@ -187,10 +195,13 @@ const VideoPlayerContent: React.FC = () => {
   }, [showEpisodeList]);
 
   // Handle auto-focus sync on change
-  const setFocusSync = useCallback((idx: number) => {
-    navRef.current.index = idx;
-    setFocusedIndex(idx);
-  }, [setFocusedIndex]);
+  const setFocusSync = useCallback(
+    (idx: number) => {
+      navRef.current.index = idx;
+      setFocusedIndex(idx);
+    },
+    [setFocusedIndex]
+  );
 
   const getVisibleFocusableElements = useCallback((): HTMLElement[] => {
     if (!playerContainerRef.current) return [];
@@ -245,7 +256,7 @@ const VideoPlayerContent: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || (!e.isTrusted && e.keyCode === 0)) return;
       const wereControlsHidden = !navRef.current.isControlsVisible;
-      
+
       e.stopPropagation();
 
       // Direct Global TV Keys
@@ -281,7 +292,7 @@ const VideoPlayerContent: React.FC = () => {
         if (wereControlsHidden) {
           e.preventDefault();
           showControlsAndCursor();
-          
+
           // Special Live TV shortcut: Left/Right key switches channels immediately on first press
           if (contentType === 'tv') {
             if (e.keyCode === 37) onPrevChannel?.();
@@ -357,7 +368,7 @@ const VideoPlayerContent: React.FC = () => {
                 if (currentIndex > 0) setFocusSync(currentIndex - 1);
               } else if (
                 focusedElement?.getAttribute('data-control') === 'seekbar' ||
-                focusedElement?.getAttribute('data-control') === 'play-pause'
+                seekOverlay !== null
               ) {
                 handleSkipButtonClick(-10, true);
               } else {
@@ -370,10 +381,11 @@ const VideoPlayerContent: React.FC = () => {
             case 39: // Right
               e.preventDefault();
               if (isMenuOpen) {
-                if (currentIndex < focusable.length - 1) setFocusSync(currentIndex + 1);
+                if (currentIndex < focusable.length - 1)
+                  setFocusSync(currentIndex + 1);
               } else if (
                 focusedElement?.getAttribute('data-control') === 'seekbar' ||
-                focusedElement?.getAttribute('data-control') === 'play-pause'
+                seekOverlay !== null
               ) {
                 handleSkipButtonClick(10, true);
               } else {
@@ -398,7 +410,9 @@ const VideoPlayerContent: React.FC = () => {
                     ? currentIndex + 1
                     : currentIndex
                 );
-              } else if (focusedElement?.getAttribute('data-control') === 'seekbar') {
+              } else if (
+                focusedElement?.getAttribute('data-control') === 'seekbar'
+              ) {
                 const playIdx = focusable.findIndex(
                   (el) => el.getAttribute('data-control') === 'play-pause'
                 );
@@ -581,10 +595,15 @@ const VideoPlayerContent: React.FC = () => {
 
   // Default focus when controls transition to visible
   useEffect(() => {
-    if (controlsVisible && !isSettingsMenuOpen && !showChannelList && !showEpisodeList) {
+    if (
+      controlsVisible &&
+      !isSettingsMenuOpen &&
+      !showChannelList &&
+      !showEpisodeList
+    ) {
       const timer = setTimeout(() => {
         const focusable = getVisibleFocusableElements();
-        
+
         // Always focus the play-pause button by default
         const defaultIndex = focusable.findIndex(
           (el) => el.getAttribute('data-control') === 'play-pause'
@@ -607,8 +626,6 @@ const VideoPlayerContent: React.FC = () => {
     contentType,
   ]);
 
-
-
   const videoSrc = useMemo<PlayerSrc>(() => {
     const activeUrl =
       (useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl) || '';
@@ -624,9 +641,16 @@ const VideoPlayerContent: React.FC = () => {
 
   const handleTouchStart = (e: React.TouchEvent) => {
     lastTouchTime.current = Date.now();
-    
+
     const target = e.target as HTMLElement;
-    if (target && (target.closest('button') || target.closest('.media-controls') || target.closest('.more-options-menu') || target.closest('.episode-overlay') || target.closest('.channel-list'))) {
+    if (
+      target &&
+      (target.closest('button') ||
+        target.closest('.media-controls') ||
+        target.closest('.more-options-menu') ||
+        target.closest('.episode-overlay') ||
+        target.closest('.channel-list'))
+    ) {
       return;
     }
 
@@ -634,7 +658,7 @@ const VideoPlayerContent: React.FC = () => {
       const touch = e.touches[0];
       const touchX = touch.clientX;
       const touchY = touch.clientY;
-      
+
       longPressTimerRef.current = setTimeout(() => {
         const player = playerRef.current;
         if (player) {
@@ -644,7 +668,7 @@ const VideoPlayerContent: React.FC = () => {
           }
         }
       }, 500);
-      
+
       touchStartPosRef.current = { x: touchX, y: touchY };
     }
   };
@@ -666,7 +690,14 @@ const VideoPlayerContent: React.FC = () => {
     }
 
     const target = e.target as HTMLElement;
-    if (target && (target.closest('button') || target.closest('.media-controls') || target.closest('.more-options-menu') || target.closest('.episode-overlay') || target.closest('.channel-list'))) {
+    if (
+      target &&
+      (target.closest('button') ||
+        target.closest('.media-controls') ||
+        target.closest('.more-options-menu') ||
+        target.closest('.episode-overlay') ||
+        target.closest('.channel-list'))
+    ) {
       return;
     }
 
@@ -675,13 +706,15 @@ const VideoPlayerContent: React.FC = () => {
       const changedTouch = e.changedTouches[0];
       const diffX = Math.abs(changedTouch.clientX - touchStartPosRef.current.x);
       const diffY = Math.abs(changedTouch.clientY - touchStartPosRef.current.y);
-      
+
       if (diffX < 20 && diffY < 20) {
         const now = Date.now();
         const timeSinceLastTap = now - lastTapReleaseTimeRef.current;
         lastTapReleaseTimeRef.current = now;
 
-        const containerWidth = playerContainerRef.current?.getBoundingClientRect().width || window.innerWidth;
+        const containerWidth =
+          playerContainerRef.current?.getBoundingClientRect().width ||
+          window.innerWidth;
         const tapX = changedTouch.clientX;
         const ratio = tapX / containerWidth;
 
@@ -830,7 +863,10 @@ const VideoPlayerContent: React.FC = () => {
             contentType === 'tv' &&
             channels &&
             onChannelSelect && (
-              <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
                 <TvChannelList
                   ref={tvChannelListRef}
                   channels={channels}
@@ -848,22 +884,25 @@ const VideoPlayerContent: React.FC = () => {
               </div>
             )}
 
-          {showEpisodeList &&
-            episodes &&
-            onEpisodeSelect && (
-              <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                <EpisodeOverlay
-                  ref={episodeOverlayRef}
-                  episodes={episodes}
-                  onEpisodeSelect={(item) => {
-                    onEpisodeSelect(item);
-                    setShowEpisodeList(false);
-                  }}
-                  onBack={() => setShowEpisodeList(false)}
-                  currentItemId={item?._episodeCardId || itemId}
-                />
-              </div>
-            )}
+          {showEpisodeList && episodes && onEpisodeSelect && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              <EpisodeOverlay
+                ref={episodeOverlayRef}
+                episodes={episodes}
+                onEpisodeSelect={(item) => {
+                  onEpisodeSelect(item);
+                  setShowEpisodeList(false);
+                }}
+                onBack={() => setShowEpisodeList(false)}
+                currentItemId={
+                  item?._episodeCardId || item?.cw_episode_card_id || itemId
+                }
+              />
+            </div>
+          )}
 
           {isRecovering && (
             <div className="absolute z-50 flex h-full w-full flex-col items-center justify-center bg-gray-950/90 text-white backdrop-blur-md">
@@ -893,13 +932,14 @@ const VideoPlayerContent: React.FC = () => {
           )}
 
           {streamError && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black pointer-events-none">
-              <div className="w-[90%] max-w-md p-6 rounded-xl border border-zinc-800 bg-zinc-900/95 text-center shadow-2xl shadow-black/80 space-y-3">
-                <h3 className="text-lg font-bold text-red-500 tracking-wide">
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black">
+              <div className="w-[90%] max-w-md space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/95 p-6 text-center shadow-2xl shadow-black/80">
+                <h3 className="text-lg font-bold tracking-wide text-red-500">
                   Error 404: Signal Not Found
                 </h3>
-                <p className="text-sm text-zinc-300 font-medium leading-relaxed px-2">
-                  We are currently unable to fetch the broadcast from the provider. Please try again later
+                <p className="px-2 text-sm font-medium leading-relaxed text-zinc-300">
+                  We are currently unable to fetch the broadcast from the
+                  provider. Please try again later
                 </p>
               </div>
             </div>
@@ -935,11 +975,15 @@ const VideoPlayerContent: React.FC = () => {
                   setShowNextEpisodeButton(false);
                   playNextEpisode?.();
                 }}
-                className="flex items-center gap-2 px-5 py-3 rounded-lg border border-white/10 bg-black/80 text-white font-semibold shadow-lg backdrop-blur-md hover:bg-white/20 transition-all duration-200 outline-none focus:ring-2 focus:ring-blue-500 focus:bg-blue-600 focus:border-blue-400"
+                className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/80 px-5 py-3 font-semibold text-white shadow-lg outline-none backdrop-blur-md transition-all duration-200 hover:bg-white/20 focus:border-blue-400 focus:bg-blue-600 focus:ring-2 focus:ring-blue-500"
               >
                 <span>Next Episode</span>
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" stroke="currentColor" strokeWidth="1" />
+                <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24">
+                  <path
+                    d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
                 </svg>
               </button>
             </div>
@@ -948,12 +992,14 @@ const VideoPlayerContent: React.FC = () => {
           <div
             ref={speedBannerRef}
             style={{ display: 'none' }}
-            className="absolute top-10 left-1/2 -translate-x-1/2 z-[100] pointer-events-none flex items-center gap-2 px-4 py-2 rounded-full border border-yellow-500/30 bg-black/80 shadow-lg backdrop-blur-sm"
+            className="pointer-events-none absolute left-1/2 top-10 z-[100] flex -translate-x-1/2 items-center gap-2 rounded-full border border-yellow-500/30 bg-black/80 px-4 py-2 shadow-lg backdrop-blur-sm"
           >
-            <span className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse"></span>
-            <span className="text-yellow-500 text-xs font-bold tracking-wider uppercase">2x Speed Active</span>
+            <span className="h-2 w-2 animate-pulse rounded-full bg-yellow-500"></span>
+            <span className="text-xs font-bold uppercase tracking-wider text-yellow-500">
+              2x Speed Active
+            </span>
           </div>
-          
+
           <BufferingOverlay />
         </MediaPlayer>
       </div>

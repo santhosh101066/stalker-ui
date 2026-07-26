@@ -69,7 +69,7 @@ export const VODControls = React.memo(() => {
     }
   }, [controlsVisible]);
 
-  const showTooltip = (seekOverlay !== null) || isDragging;
+  const showTooltip = seekOverlay !== null || isDragging;
   const tooltipText = seekOverlay ? seekOverlay.time : formatTime(dragTime);
 
   return (
@@ -110,7 +110,7 @@ export const VODControls = React.memo(() => {
             {/* Custom seek/drag preview tooltip */}
             {showTooltip && (
               <div
-                className="absolute bottom-full mb-3 -translate-x-1/2 rounded bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow-md after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-blue-600 pointer-events-none"
+                className="pointer-events-none absolute bottom-full mb-3 -translate-x-1/2 rounded bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow-md after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-blue-600"
                 style={{ left: 'var(--slider-fill)' }}
               >
                 {tooltipText}
@@ -199,7 +199,7 @@ export const VODControls = React.memo(() => {
           <div className="flex items-center gap-5 md:gap-8">
             <button
               data-focusable="true"
-              className="hidden md:block text-white hover:text-blue-400"
+              className="hidden text-white hover:text-blue-400 md:block"
               onClick={() => setUseProxy(!useProxy)}
               title="Proxy"
             >
@@ -217,7 +217,7 @@ export const VODControls = React.memo(() => {
                     onActiveSettingsMenuChange('cast');
                   }
                 }}
-                className="hidden md:block text-white hover:text-blue-400"
+                className="hidden text-white hover:text-blue-400 md:block"
                 title="Cast"
               >
                 <FaChromecast className="h-5 w-5 md:h-6 md:w-6" />
@@ -227,7 +227,7 @@ export const VODControls = React.memo(() => {
               <button
                 data-focusable="true"
                 onClick={() => setShowEpisodeList(true)}
-                className="hidden md:block text-white hover:text-blue-400"
+                className="hidden text-white hover:text-blue-400 md:block"
                 title="Episodes"
               >
                 <ListVideo className="h-5 w-5 md:h-6 md:w-6" />
@@ -245,7 +245,7 @@ export const VODControls = React.memo(() => {
                       onActiveSettingsMenuChange('main');
                     }
                   }}
-                  className="hidden md:block text-white hover:text-blue-400"
+                  className="hidden text-white hover:text-blue-400 md:block"
                 >
                   <SettingsIcon className="h-4 w-4 md:h-6 md:w-6" />
                 </button>
@@ -256,7 +256,7 @@ export const VODControls = React.memo(() => {
             <button
               data-focusable="true"
               onClick={onCycleFitMode}
-              className="hidden md:block text-white hover:text-blue-400"
+              className="hidden text-white hover:text-blue-400 md:block"
               title="Fit Mode"
             >
               {fitMode === 'contain' && (
@@ -289,7 +289,7 @@ export const VODControls = React.memo(() => {
             <div className="relative flex items-center justify-center md:hidden">
               <button
                 onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
-                className="text-white hover:text-blue-400 p-1.5 transition-colors"
+                className="p-1.5 text-white transition-colors hover:text-blue-400"
                 title="More Options"
               >
                 <MoreVertical className="h-5 w-5" />
@@ -303,7 +303,11 @@ export const VODControls = React.memo(() => {
                     }}
                     className="flex items-center space-x-3 rounded px-3 py-2 transition-colors hover:bg-white/10"
                   >
-                    {!useProxy ? <ShieldX className="h-4 w-4 text-gray-400" /> : <ShieldCheck className="h-4 w-4 text-green-400" />}
+                    {!useProxy ? (
+                      <ShieldX className="h-4 w-4 text-gray-400" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4 text-green-400" />
+                    )}
                     <span>Proxy: {useProxy ? 'On' : 'Off'}</span>
                   </button>
 
@@ -353,9 +357,15 @@ export const VODControls = React.memo(() => {
                     }}
                     className="flex items-center space-x-3 rounded px-3 py-2 transition-colors hover:bg-white/10"
                   >
-                    {fitMode === 'contain' && <Shrink className="h-4 w-4 text-gray-400" />}
-                    {fitMode === 'cover' && <SquareDashedBottomCode className="h-4 w-4 text-gray-400" />}
-                    {fitMode === 'fill' && <Maximize2 className="h-4 w-4 text-gray-400" />}
+                    {fitMode === 'contain' && (
+                      <Shrink className="h-4 w-4 text-gray-400" />
+                    )}
+                    {fitMode === 'cover' && (
+                      <SquareDashedBottomCode className="h-4 w-4 text-gray-400" />
+                    )}
+                    {fitMode === 'fill' && (
+                      <Maximize2 className="h-4 w-4 text-gray-400" />
+                    )}
                     <span className="capitalize">{fitMode}</span>
                   </button>
                 </div>

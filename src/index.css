@@ -13,3 +13,94 @@ body {
 .video-js .vjs-error-display {
   display: none !important;
 }
+
+/* Disable transitions and complex transform scales for Tizen TV / low spec engines to fix performance/flicker */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-delay: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Specific body selector class for Tizen device optimizations (excluding spinners/loaders and toast notifications) */
+body.tizen-device *:not(.animate-spin):not(.Toastify):not(.Toastify *),
+body.tizen-device *:not(.animate-spin):not(.Toastify):not(.Toastify *)::before,
+body.tizen-device *:not(.animate-spin):not(.Toastify):not(.Toastify *)::after {
+  animation: none !important;
+  transition: none !important;
+  transition-duration: 0s !important;
+}
+
+/* Let Toastify maintain its default animations & transitions so it fades out/hides properly instead of staying permanently visible on screen */
+body.tizen-device .Toastify__toast-container,
+body.tizen-device .Toastify__toast {
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease !important;
+}
+
+body.tizen-device .focused,
+body.tizen-device *:focus {
+  transform: none !important;
+  scale: none !important;
+  outline: 3px solid #6366f1 !important;
+  outline-offset: 2px !important;
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 15px rgba(99, 102, 241, 0.6) !important;
+}
+
+/* ── QR Scanner Styling Overrides ── */
+#reader {
+  border: none !important;
+  padding: 0 !important;
+  background: #020617 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+}
+
+#reader__scan_region {
+  flex-grow: 1 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  background: black !important;
+}
+
+#reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+#reader__dashboard {
+  background: #0f172a !important;
+  border-top: 1px solid #1e293b !important;
+  padding: 12px !important;
+}
+
+#reader__dashboard_section_csr button {
+  background: #4f46e5 !important;
+  color: white !important;
+  font-weight: 700 !important;
+  padding: 8px 16px !important;
+  border-radius: 12px !important;
+  border: none !important;
+  cursor: pointer !important;
+  font-size: 13px !important;
+  transition: background 0.2s !important;
+}
+
+#reader__dashboard_section_csr button:hover {
+  background: #4338ca !important;
+}
+
+/* ── Prevent excessive zoom/scale on focused episode cards/list items ── */
+.episode-card[data-focusable='true'].focused,
+.custom-scrollbar div[data-focusable='true'].focused {
+  transform: scale(1.005) !important;
+}

@@ -36,7 +36,10 @@ export const SettingsMenu = React.memo(() => {
       ) {
         // Check if the clicked target is the settings button itself to prevent immediate re-opening
         const target = event.target as HTMLElement;
-        if (target.closest('[data-control="settings-menu"]') || target.closest('[title="Settings"]')) {
+        if (
+          target.closest('[data-control="settings-menu"]') ||
+          target.closest('[title="Settings"]')
+        ) {
           return;
         }
         setIsSettingsMenuOpen(false);
@@ -117,7 +120,7 @@ export const SettingsMenu = React.memo(() => {
             data-focusable="true"
             data-control="settings-close"
             onClick={() => setIsSettingsMenuOpen(false)}
-            className="mt-1 flex items-center justify-between rounded border-t border-gray-700/60 px-3 pt-2 pb-1 text-red-400 transition-colors hover:bg-white/10 focus:bg-white/10 focus:outline-none"
+            className="mt-1 flex items-center justify-between rounded border-t border-gray-700/60 px-3 pb-1 pt-2 text-red-400 transition-colors hover:bg-white/10 focus:bg-white/10 focus:outline-none"
           >
             <span>Close Menu</span>
             <X className="h-4 w-4" />
@@ -234,7 +237,7 @@ export const SettingsMenu = React.memo(() => {
               setIsSettingsMenuOpen(false);
               setFocusedIndex(0);
             }}
-            className="flex w-full items-center justify-between rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none border-b border-gray-700/40 mb-1 pb-2"
+            className="mb-1 flex w-full items-center justify-between rounded border-b border-gray-700/40 px-3 py-2 pb-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
           >
             <div className="flex items-center space-x-2">
               <FaChromecast className="h-4 w-4 text-blue-400" />

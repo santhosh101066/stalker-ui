@@ -72,6 +72,17 @@ export default defineConfig({
   },
   build: {
     target: 'es2015',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('html5-qrcode')) {
+              return 'vendor-qrcode';
+            }
+          }
+        },
+      },
+    },
   },
   base: './',
   server: {

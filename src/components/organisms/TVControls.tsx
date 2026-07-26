@@ -181,7 +181,7 @@ export const TVControls = React.memo(() => {
           <div className="flex items-center gap-1.5 md:gap-4">
             <button
               data-focusable="true"
-              className="hidden md:block text-white hover:text-blue-400"
+              className="hidden text-white hover:text-blue-400 md:block"
               onClick={() => setUseProxy(!useProxy)}
               title="Proxy"
             >
@@ -190,7 +190,7 @@ export const TVControls = React.memo(() => {
             <button
               data-focusable="true"
               onClick={onCycleFitMode}
-              className="hidden md:block text-white hover:text-blue-400"
+              className="hidden text-white hover:text-blue-400 md:block"
               title="Video Scale"
             >
               {fitMode === 'contain' && (
@@ -217,7 +217,7 @@ export const TVControls = React.memo(() => {
                       onActiveSettingsMenuChange('cast');
                     }
                   }}
-                  className="hidden md:block mr-1 text-white hover:text-blue-400 md:mr-2"
+                  className="mr-1 hidden text-white hover:text-blue-400 md:mr-2 md:block"
                 >
                   <FaChromecast className="h-4 w-4 md:h-6 md:w-6" />
                 </button>
@@ -227,7 +227,7 @@ export const TVControls = React.memo(() => {
                   <button
                     data-focusable="true"
                     onClick={() => onSetIsSettingsMenuOpen((v) => !v)}
-                    className="hidden md:block text-white hover:text-blue-400"
+                    className="hidden text-white hover:text-blue-400 md:block"
                   >
                     <SettingsIcon className="h-4 w-4 md:h-6 md:w-6" />
                   </button>
@@ -280,7 +280,7 @@ export const TVControls = React.memo(() => {
             <div className="relative flex items-center justify-center md:hidden">
               <button
                 onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
-                className="text-white hover:text-blue-400 p-1.5 transition-colors"
+                className="p-1.5 text-white transition-colors hover:text-blue-400"
                 title="More Options"
               >
                 <MoreVertical className="h-5 w-5" />
@@ -294,7 +294,11 @@ export const TVControls = React.memo(() => {
                     }}
                     className="flex items-center space-x-3 rounded px-3 py-2 transition-colors hover:bg-white/10"
                   >
-                    {!useProxy ? <ShieldX className="h-4 w-4 text-gray-400" /> : <ShieldCheck className="h-4 w-4 text-green-400" />}
+                    {!useProxy ? (
+                      <ShieldX className="h-4 w-4 text-gray-400" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4 text-green-400" />
+                    )}
                     <span>Proxy: {useProxy ? 'On' : 'Off'}</span>
                   </button>
 
@@ -304,9 +308,15 @@ export const TVControls = React.memo(() => {
                     }}
                     className="flex items-center space-x-3 rounded px-3 py-2 transition-colors hover:bg-white/10"
                   >
-                    {fitMode === 'contain' && <Shrink className="h-4 w-4 text-gray-400" />}
-                    {fitMode === 'cover' && <SquareDashedBottomCode className="h-4 w-4 text-gray-400" />}
-                    {fitMode === 'fill' && <Maximize2 className="h-4 w-4 text-gray-400" />}
+                    {fitMode === 'contain' && (
+                      <Shrink className="h-4 w-4 text-gray-400" />
+                    )}
+                    {fitMode === 'cover' && (
+                      <SquareDashedBottomCode className="h-4 w-4 text-gray-400" />
+                    )}
+                    {fitMode === 'fill' && (
+                      <Maximize2 className="h-4 w-4 text-gray-400" />
+                    )}
                     <span className="capitalize">{fitMode}</span>
                   </button>
 

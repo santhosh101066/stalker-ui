@@ -72,6 +72,13 @@ fi
 echo "Syncing files..."
 cp -r "$SOURCE_DIR"* "$DEST_DIR"
 
+# 6. Copy uploads so they are served correctly in development and build environments without being wiped
+if [ -d "../stalker-m3u-server/uploads" ]; then
+    echo "Copying uploads folder to destination..."
+    mkdir -p "$DEST_DIR/uploads"
+    cp -r ../stalker-m3u-server/uploads/* "$DEST_DIR/uploads/"
+fi
+
 echo "-----------------------------------------"
 echo "✅ Deployment complete!"
 echo "Files deployed to: $DEST_DIR"

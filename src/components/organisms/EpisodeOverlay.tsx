@@ -32,11 +32,38 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
     },
     ref
   ) => {
-    const initialIndex = episodes.findIndex(
-      (ep) => ep.id !== undefined && currentItemId !== undefined && String(ep.id) === String(currentItemId)
+    const matchEpisodeId = (
+      id1: string | number | null | undefined,
+      id2: string | number | null | undefined
+    ) => {
+      if (
+        id1 === undefined ||
+        id1 === null ||
+        id2 === undefined ||
+        id2 === null
+      )
+        return false;
+      const s1 = String(id1).replace('ep_', '');
+      const s2 = String(id2).replace('ep_', '');
+      return s1 === s2;
+    };
+
+    const initialIndex = episodes.findIndex((ep) =>
+      matchEpisodeId(ep.id, currentItemId)
     );
-    const [focusedIndex, setFocusedIndex] = useState(initialIndex !== -1 ? initialIndex : 0);
+    const [focusedIndex, setFocusedIndex] = useState(
+      initialIndex !== -1 ? initialIndex : 0
+    );
     const episodeListRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+      const idx = episodes.findIndex((ep) =>
+        matchEpisodeId(ep.id, currentItemId)
+      );
+      if (idx !== -1) {
+        setFocusedIndex(idx);
+      }
+    }, [currentItemId, episodes]);
 
     const handleKeyDown = useCallback(
       (e: KeyboardEvent) => {
@@ -48,27 +75,35 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
         e.preventDefault();
         e.stopPropagation();
 
+        const focusable = Array.from(
+          episodeListRef.current?.querySelectorAll('[data-focusable="true"]') ||
+            []
+        ) as HTMLElement[];
+
         switch (e.keyCode) {
           case 38: // Up
-            setFocusedIndex((prev) => (prev > 0 ? prev - 1 : 0));
+            if (focusedIndex > 0) {
+              setFocusedIndex(focusedIndex - 1);
+            }
             break;
           case 40: // Down
-            setFocusedIndex((prev) =>
-              prev < episodes.length - 1 ? prev + 1 : episodes.length - 1
-            );
+            if (focusedIndex < focusable.length - 1) {
+              setFocusedIndex(focusedIndex + 1);
+            }
             break;
           case 13: // Enter
-            onEpisodeSelect(episodes[focusedIndex]);
+            if (focusable[focusedIndex]) {
+              focusable[focusedIndex].click();
+            }
             break;
-          case 0:
-          case 10009:
-          case 8: // Back
-          case 10073:
+          case 10009: // Return
+          case 8: // Backspace
+          case 10073: // TV Channel List button or custom close
             onBack();
             break;
         }
       },
-      [focusedIndex, episodes, onEpisodeSelect, onBack]
+      [focusedIndex, onBack]
     );
 
     useImperativeHandle(
@@ -80,29 +115,24 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
     );
 
     useEffect(() => {
+      const focusable = Array.from(
+        episodeListRef.current?.querySelectorAll('[data-focusable="true"]') ||
+          []
+      ) as HTMLElement[];
       const timer = setTimeout(() => {
-        if (episodeListRef.current) {
-          const items = episodeListRef.current.querySelectorAll(
-            '[data-focusable="true"]'
-          );
-          const focusedItem = items[focusedIndex] as HTMLElement;
-
-          if (focusedItem) {
-            focusedItem.scrollIntoView({
-              behavior: 'instant',
-              block: 'center',
-            });
-          }
+        if (focusable[focusedIndex]) {
+          focusable[focusedIndex].focus({ preventScroll: true });
+          focusable[focusedIndex].scrollIntoView({
+            behavior: 'smooth',
+            block: 'nearest',
+          });
         }
-      }, 10);
+      }, 50);
       return () => clearTimeout(timer);
     }, [focusedIndex]);
 
     return (
-      <div
-        className="glass-panel absolute right-0 top-0 z-40 flex h-full w-full max-w-[420px] flex-col bg-gray-950/80 shadow-[0_0_50px_rgba(0,0,0,0.8)] backdrop-blur-xl border-l border-white/5 p-4 transition-all duration-300 sm:p-6"
-        tabIndex={-1}
-      >
+      <div className="animate-in slide-in-from-right absolute bottom-0 right-0 top-0 z-50 flex w-80 flex-col border-l border-white/10 bg-slate-950/95 p-4 text-white shadow-2xl backdrop-blur-xl duration-300">
         {showCloseButton && (
           <button
             onClick={onBack}
@@ -138,11 +168,11 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
 
         <div
           ref={episodeListRef}
-          className="custom-scrollbar flex-1 overflow-y-auto pb-20 flex flex-col gap-1.5"
+          className="custom-scrollbar flex flex-1 flex-col gap-1.5 overflow-y-auto pb-20"
         >
           {episodes.map((ep, index) => {
             const isItemFocused = focusedIndex === index;
-            const isItemPlaying = ep.id !== undefined && currentItemId !== undefined && String(ep.id) === String(currentItemId);
+            const isItemPlaying = matchEpisodeId(ep.id, currentItemId);
             const displayTitle = ep.name || ep.title || `Episode ${index + 1}`;
 
             return (
@@ -152,28 +182,34 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
                 onClick={() => onEpisodeSelect(ep)}
                 className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all duration-200 ${
                   isItemFocused
-                    ? 'scale-[1.01] bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20 border-transparent'
+                    ? 'scale-[1.01] border-transparent bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20'
                     : isItemPlaying
-                      ? 'bg-blue-950/40 text-blue-400 border-blue-500/40'
-                      : 'bg-white/5 text-gray-300 border-white/5 hover:bg-white/10 hover:text-white'
+                      ? 'border-blue-500/40 bg-blue-950/40 text-blue-400'
+                      : 'border-white/5 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`text-sm font-bold truncate ${isItemFocused ? 'text-white' : isItemPlaying ? 'text-blue-400' : 'text-gray-100'}`}>
+                  <span
+                    className={`truncate text-sm font-bold ${isItemFocused ? 'text-white' : isItemPlaying ? 'text-blue-400' : 'text-gray-100'}`}
+                  >
                     {displayTitle}
                   </span>
                   {isItemPlaying && (
-                    <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                      isItemFocused
-                        ? 'bg-white/20 text-white'
-                        : 'bg-blue-500/20 text-blue-400'
-                    }`}>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                        isItemFocused
+                          ? 'bg-white/20 text-white'
+                          : 'bg-blue-500/20 text-blue-400'
+                      }`}
+                    >
                       Now Playing
                     </span>
                   )}
                 </div>
                 {ep.duration && (
-                  <span className={`mt-1 text-[10px] ${isItemFocused ? 'text-white/70' : 'text-gray-500'}`}>
+                  <span
+                    className={`mt-1 text-[10px] ${isItemFocused ? 'text-white/70' : 'text-gray-500'}`}
+                  >
                     {Math.floor(ep.duration / 60) || ep.duration} mins
                   </span>
                 )}

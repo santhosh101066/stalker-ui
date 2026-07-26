@@ -17,7 +17,12 @@ import {
   ArrowDown,
   Upload,
 } from 'lucide-react';
-import { getCarouselSlides, saveCarouselSlides, type CarouselSlide, uploadFile } from '@/services/services';
+import {
+  getCarouselSlides,
+  saveCarouselSlides,
+  type CarouselSlide,
+  uploadFile,
+} from '@/services/services';
 import { api } from '@/services/api';
 import { getChannelGroups } from '@/services/services';
 import ProfileManager from '@/components/organisms/ProfileManager';
@@ -56,9 +61,9 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
   const { logout } = useAuth();
   const { socket } = useSocket();
   const isAuthenticated = true;
-  const [activeTab, setActiveTab] = useState<'profiles' | 'users' | 'config' | 'logs' | 'carousel'>(
-    'profiles'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'profiles' | 'users' | 'config' | 'logs' | 'carousel'
+  >('profiles');
   const [serverLogs, setServerLogs] = useState<
     { level: string; message: string; timestamp: string }[]
   >([]);
@@ -387,7 +392,14 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                 <button
                   key={tab.id}
                   onClick={() =>
-                    setActiveTab(tab.id as 'profiles' | 'users' | 'config' | 'logs' | 'carousel')
+                    setActiveTab(
+                      tab.id as
+                        | 'profiles'
+                        | 'users'
+                        | 'config'
+                        | 'logs'
+                        | 'carousel'
+                    )
                   }
                   className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-xs font-bold transition-all duration-200 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm ${
                     activeTab === tab.id
@@ -946,13 +958,20 @@ const CarouselConfigManager: React.FC = () => {
   const [tabletFile, setTabletFile] = useState<File | null>(null);
   const [mobileFile, setMobileFile] = useState<File | null>(null);
 
-  const [actionType, setActionType] = useState<'none' | 'play' | 'details'>('none');
-  const [mediaType, setMediaType] = useState<'movie' | 'series' | 'tv'>('movie');
+  const [actionType, setActionType] = useState<'none' | 'play' | 'details'>(
+    'none'
+  );
+  const [mediaType, setMediaType] = useState<'movie' | 'series' | 'tv'>(
+    'movie'
+  );
   const [mediaId, setMediaId] = useState('');
   const [order, setOrder] = useState(0);
   const [uploading, setUploading] = useState(false);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, target: 'desktop' | 'tablet' | 'mobile') => {
+  const handleFileSelect = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'desktop' | 'tablet' | 'mobile'
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -1003,7 +1022,9 @@ const CarouselConfigManager: React.FC = () => {
     setActionType('none');
     setMediaType('movie');
     setMediaId('');
-    setOrder(slides.length > 0 ? Math.max(...slides.map((s) => s.order || 0)) + 1 : 0);
+    setOrder(
+      slides.length > 0 ? Math.max(...slides.map((s) => s.order || 0)) + 1 : 0
+    );
     setEditingIndex(null);
     setShowForm(true);
   };
@@ -1025,7 +1046,10 @@ const CarouselConfigManager: React.FC = () => {
     setShowForm(true);
   };
 
-  const saveSlides = async (newSlides: CarouselSlide[], successMessage: string) => {
+  const saveSlides = async (
+    newSlides: CarouselSlide[],
+    successMessage: string
+  ) => {
     try {
       const res = await saveCarouselSlides(newSlides);
       if (res.success) {
@@ -1051,7 +1075,9 @@ const CarouselConfigManager: React.FC = () => {
     const hasMobile = mobileImageUrl.trim() !== '' || mobileFile !== null;
 
     if (!hasDesktop && !hasTablet && !hasMobile) {
-      toast.error('At least one Image variation (Desktop, Tablet, or Mobile) is required');
+      toast.error(
+        'At least one Image variation (Desktop, Tablet, or Mobile) is required'
+      );
       return;
     }
 
@@ -1092,14 +1118,17 @@ const CarouselConfigManager: React.FC = () => {
         }
       }
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Error uploading file(s)';
+      const errorMessage =
+        err instanceof Error ? err.message : 'Error uploading file(s)';
       toast.error(errorMessage);
       setUploading(false);
       return;
     }
 
     const newSlide: CarouselSlide = {
-      ...(editingIndex !== null && slides[editingIndex]?.id ? { id: slides[editingIndex].id } : {}),
+      ...(editingIndex !== null && slides[editingIndex]?.id
+        ? { id: slides[editingIndex].id }
+        : {}),
       title,
       description,
       imageUrl: finalImageUrl,
@@ -1120,7 +1149,12 @@ const CarouselConfigManager: React.FC = () => {
 
     updatedSlides.sort((a, b) => (a.order || 0) - (b.order || 0));
 
-    const saved = await saveSlides(updatedSlides, editingIndex !== null ? 'Slide updated successfully!' : 'Slide added successfully!');
+    const saved = await saveSlides(
+      updatedSlides,
+      editingIndex !== null
+        ? 'Slide updated successfully!'
+        : 'Slide added successfully!'
+    );
     setUploading(false);
     if (saved) {
       setShowForm(false);
@@ -1157,16 +1191,18 @@ const CarouselConfigManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-gray-800 bg-gray-900/30 p-6 backdrop-blur-md text-center sm:text-left">
+      <div className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-gray-800 bg-gray-900/30 p-6 text-center backdrop-blur-md sm:flex-row sm:text-left">
         <div>
           <h2 className="text-xl font-black text-white">Carousel Slides</h2>
-          <p className="text-sm text-gray-500">Configure VOD welcome banner images and target actions.</p>
+          <p className="text-sm text-gray-500">
+            Configure VOD welcome banner images and target actions.
+          </p>
         </div>
-        <div className="flex w-full sm:w-auto gap-3">
+        <div className="flex w-full gap-3 sm:w-auto">
           <button
             type="button"
             onClick={openAddForm}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition-colors hover:bg-blue-500"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg transition-colors hover:bg-blue-500 sm:flex-none"
             data-focusable="true"
           >
             <Plus size={16} />
@@ -1176,11 +1212,18 @@ const CarouselConfigManager: React.FC = () => {
       </div>
 
       {showForm && (
-        <form onSubmit={handleSaveSlide} className="rounded-3xl border border-gray-800 bg-gray-900/30 p-6 space-y-4 text-left">
-          <h3 className="text-lg font-black text-white">{editingIndex !== null ? 'Edit Slide' : 'Add New Slide'}</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <form
+          onSubmit={handleSaveSlide}
+          className="space-y-4 rounded-3xl border border-gray-800 bg-gray-900/30 p-6 text-left"
+        >
+          <h3 className="text-lg font-black text-white">
+            {editingIndex !== null ? 'Edit Slide' : 'Add New Slide'}
+          </h3>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Title</label>
+              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                Title
+              </label>
               <input
                 type="text"
                 value={title}
@@ -1189,19 +1232,28 @@ const CarouselConfigManager: React.FC = () => {
                 placeholder="Slide Title"
               />
             </div>
-            <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4 border border-gray-800 bg-gray-950/20 rounded-2xl p-4 mt-2">
-              <div className="md:col-span-3 flex justify-between items-center">
+            <div className="mt-2 grid grid-cols-1 gap-4 rounded-2xl border border-gray-800 bg-gray-950/20 p-4 md:col-span-2 md:grid-cols-3">
+              <div className="flex items-center justify-between md:col-span-3">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Image Variations</span>
-                  <p className="text-[11px] text-gray-500 mt-0.5">Specify a URL or choose a file for at least one variation. The others will fall back dynamically.</p>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                    Image Variations
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-gray-500">
+                    Specify a URL or choose a file for at least one variation.
+                    The others will fall back dynamically.
+                  </p>
                 </div>
               </div>
 
               {/* Desktop/TV Variant */}
               <div className="space-y-1">
-                <div className="flex justify-between items-baseline">
-                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Desktop / TV Image</label>
-                  <span className="text-[9px] font-black text-blue-500 uppercase tracking-wider">16:9 Aspect</span>
+                <div className="flex items-baseline justify-between">
+                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                    Desktop / TV Image
+                  </label>
+                  <span className="text-[9px] font-black uppercase tracking-wider text-blue-500">
+                    16:9 Aspect
+                  </span>
                 </div>
                 <div className="flex gap-2">
                   <input
@@ -1216,12 +1268,12 @@ const CarouselConfigManager: React.FC = () => {
                       type="file"
                       accept="image/*"
                       onChange={(e) => handleFileSelect(e, 'desktop')}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                       disabled={uploading}
                     />
                     <button
                       type="button"
-                      className="h-full rounded-xl bg-gray-800 px-3 py-2.5 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700 flex items-center gap-1 whitespace-nowrap"
+                      className="flex h-full items-center gap-1 whitespace-nowrap rounded-xl bg-gray-800 px-3 py-2.5 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700"
                       disabled={uploading}
                     >
                       <Upload size={12} />
@@ -1229,25 +1281,33 @@ const CarouselConfigManager: React.FC = () => {
                   </div>
                 </div>
                 {desktopFile && (
-                  <div className="flex items-center justify-between bg-blue-950/30 border border-blue-900/30 rounded-lg px-2 py-1 mt-1 text-[10px] text-blue-300">
-                    <span className="truncate max-w-[120px] font-medium">{desktopFile.name}</span>
+                  <div className="mt-1 flex items-center justify-between rounded-lg border border-blue-900/30 bg-blue-950/30 px-2 py-1 text-[10px] text-blue-300">
+                    <span className="max-w-[120px] truncate font-medium">
+                      {desktopFile.name}
+                    </span>
                     <button
                       type="button"
                       onClick={() => clearFileSelect('desktop')}
-                      className="text-red-400 hover:text-red-300 font-bold ml-1 text-xs"
+                      className="ml-1 text-xs font-bold text-red-400 hover:text-red-300"
                     >
                       Clear
                     </button>
                   </div>
                 )}
-                <p className="ml-1 text-[9px] text-gray-500 italic">Recommended: 1920x1080 resolution.</p>
+                <p className="ml-1 text-[9px] italic text-gray-500">
+                  Recommended: 1920x1080 resolution.
+                </p>
               </div>
 
               {/* Tablet Variant */}
               <div className="space-y-1">
-                <div className="flex justify-between items-baseline">
-                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Tablet Image</label>
-                  <span className="text-[9px] font-black text-indigo-400 uppercase tracking-wider">4:3 Aspect</span>
+                <div className="flex items-baseline justify-between">
+                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                    Tablet Image
+                  </label>
+                  <span className="text-[9px] font-black uppercase tracking-wider text-indigo-400">
+                    4:3 Aspect
+                  </span>
                 </div>
                 <div className="flex gap-2">
                   <input
@@ -1262,12 +1322,12 @@ const CarouselConfigManager: React.FC = () => {
                       type="file"
                       accept="image/*"
                       onChange={(e) => handleFileSelect(e, 'tablet')}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                       disabled={uploading}
                     />
                     <button
                       type="button"
-                      className="h-full rounded-xl bg-gray-800 px-3 py-2.5 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700 flex items-center gap-1 whitespace-nowrap"
+                      className="flex h-full items-center gap-1 whitespace-nowrap rounded-xl bg-gray-800 px-3 py-2.5 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700"
                       disabled={uploading}
                     >
                       <Upload size={12} />
@@ -1275,25 +1335,33 @@ const CarouselConfigManager: React.FC = () => {
                   </div>
                 </div>
                 {tabletFile && (
-                  <div className="flex items-center justify-between bg-indigo-950/30 border border-indigo-900/30 rounded-lg px-2 py-1 mt-1 text-[10px] text-indigo-300">
-                    <span className="truncate max-w-[120px] font-medium">{tabletFile.name}</span>
+                  <div className="mt-1 flex items-center justify-between rounded-lg border border-indigo-900/30 bg-indigo-950/30 px-2 py-1 text-[10px] text-indigo-300">
+                    <span className="max-w-[120px] truncate font-medium">
+                      {tabletFile.name}
+                    </span>
                     <button
                       type="button"
                       onClick={() => clearFileSelect('tablet')}
-                      className="text-red-400 hover:text-red-300 font-bold ml-1 text-xs"
+                      className="ml-1 text-xs font-bold text-red-400 hover:text-red-300"
                     >
                       Clear
                     </button>
                   </div>
                 )}
-                <p className="ml-1 text-[9px] text-gray-500 italic">Recommended: 1024x768 resolution.</p>
+                <p className="ml-1 text-[9px] italic text-gray-500">
+                  Recommended: 1024x768 resolution.
+                </p>
               </div>
 
               {/* Mobile Variant */}
               <div className="space-y-1">
-                <div className="flex justify-between items-baseline">
-                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Mobile Image</label>
-                  <span className="text-[9px] font-black text-purple-400 uppercase tracking-wider">16:9 / 4:3</span>
+                <div className="flex items-baseline justify-between">
+                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                    Mobile Image
+                  </label>
+                  <span className="text-[9px] font-black uppercase tracking-wider text-purple-400">
+                    16:9 / 4:3
+                  </span>
                 </div>
                 <div className="flex gap-2">
                   <input
@@ -1308,12 +1376,12 @@ const CarouselConfigManager: React.FC = () => {
                       type="file"
                       accept="image/*"
                       onChange={(e) => handleFileSelect(e, 'mobile')}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                       disabled={uploading}
                     />
                     <button
                       type="button"
-                      className="h-full rounded-xl bg-gray-800 px-3 py-2.5 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700 flex items-center gap-1 whitespace-nowrap"
+                      className="flex h-full items-center gap-1 whitespace-nowrap rounded-xl bg-gray-800 px-3 py-2.5 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700"
                       disabled={uploading}
                     >
                       <Upload size={12} />
@@ -1321,22 +1389,28 @@ const CarouselConfigManager: React.FC = () => {
                   </div>
                 </div>
                 {mobileFile && (
-                  <div className="flex items-center justify-between bg-purple-950/30 border border-purple-900/30 rounded-lg px-2 py-1 mt-1 text-[10px] text-purple-300">
-                    <span className="truncate max-w-[120px] font-medium">{mobileFile.name}</span>
+                  <div className="mt-1 flex items-center justify-between rounded-lg border border-purple-900/30 bg-purple-950/30 px-2 py-1 text-[10px] text-purple-300">
+                    <span className="max-w-[120px] truncate font-medium">
+                      {mobileFile.name}
+                    </span>
                     <button
                       type="button"
                       onClick={() => clearFileSelect('mobile')}
-                      className="text-red-400 hover:text-red-300 font-bold ml-1 text-xs"
+                      className="ml-1 text-xs font-bold text-red-400 hover:text-red-300"
                     >
                       Clear
                     </button>
                   </div>
                 )}
-                <p className="ml-1 text-[9px] text-gray-500 italic">Recommended: 640x360 or 640x480.</p>
+                <p className="ml-1 text-[9px] italic text-gray-500">
+                  Recommended: 640x360 or 640x480.
+                </p>
               </div>
             </div>
             <div className="md:col-span-2">
-              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Description</label>
+              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                Description
+              </label>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -1346,10 +1420,14 @@ const CarouselConfigManager: React.FC = () => {
               />
             </div>
             <div>
-              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Action Type</label>
+              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                Action Type
+              </label>
               <select
                 value={actionType}
-                onChange={(e) => setActionType(e.target.value as 'none' | 'play' | 'details')}
+                onChange={(e) =>
+                  setActionType(e.target.value as 'none' | 'play' | 'details')
+                }
                 className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
               >
                 <option value="none">No Action</option>
@@ -1360,10 +1438,14 @@ const CarouselConfigManager: React.FC = () => {
             {actionType !== 'none' && (
               <>
                 <div>
-                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Media Type</label>
+                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                    Media Type
+                  </label>
                   <select
                     value={mediaType}
-                    onChange={(e) => setMediaType(e.target.value as 'movie' | 'series' | 'tv')}
+                    onChange={(e) =>
+                      setMediaType(e.target.value as 'movie' | 'series' | 'tv')
+                    }
                     className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
                   >
                     <option value="movie">Movie</option>
@@ -1372,7 +1454,9 @@ const CarouselConfigManager: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Media ID</label>
+                  <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                    Media ID
+                  </label>
                   <input
                     type="text"
                     value={mediaId}
@@ -1384,7 +1468,9 @@ const CarouselConfigManager: React.FC = () => {
               </>
             )}
             <div>
-              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">Sort Order</label>
+              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                Sort Order
+              </label>
               <input
                 type="number"
                 value={order}
@@ -1393,7 +1479,7 @@ const CarouselConfigManager: React.FC = () => {
               />
             </div>
           </div>
-          <div className="flex gap-3 justify-end pt-2">
+          <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
               onClick={() => setShowForm(false)}
@@ -1405,7 +1491,7 @@ const CarouselConfigManager: React.FC = () => {
             <button
               type="submit"
               disabled={uploading}
-              className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               data-focusable="true"
             >
               {uploading ? (
@@ -1423,43 +1509,55 @@ const CarouselConfigManager: React.FC = () => {
 
       <div className="grid grid-cols-1 gap-4">
         {slides.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-gray-800 py-12 text-center text-gray-500 italic">
+          <div className="rounded-3xl border border-dashed border-gray-800 py-12 text-center italic text-gray-500">
             No slides configured. Add a slide to see it in VOD main pages.
           </div>
         ) : (
           slides.map((slide, index) => (
-            <div key={index} className="flex flex-col md:flex-row items-center gap-4 rounded-3xl border border-gray-800 bg-gray-900/10 p-4">
+            <div
+              key={index}
+              className="flex flex-col items-center gap-4 rounded-3xl border border-gray-800 bg-gray-900/10 p-4 md:flex-row"
+            >
               <img
-                src={slide.imageUrl || slide.tabletImageUrl || slide.mobileImageUrl}
+                src={
+                  slide.imageUrl || slide.tabletImageUrl || slide.mobileImageUrl
+                }
                 alt={slide.title || 'Banner image'}
-                className="h-20 w-36 rounded-xl object-cover border border-gray-800"
+                className="h-20 w-36 rounded-xl border border-gray-800 object-cover"
               />
               <div className="flex-1 text-left">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-gray-800 px-2 py-0.5 text-[10px] font-black text-gray-400">Order: {slide.order}</span>
+                  <span className="rounded bg-gray-800 px-2 py-0.5 text-[10px] font-black text-gray-400">
+                    Order: {slide.order}
+                  </span>
                   {slide.imageUrl && (
-                    <span className="rounded bg-blue-950/40 border border-blue-900/50 px-2 py-0.5 text-[10px] font-semibold text-blue-400">
+                    <span className="rounded border border-blue-900/50 bg-blue-950/40 px-2 py-0.5 text-[10px] font-semibold text-blue-400">
                       Desktop
                     </span>
                   )}
                   {slide.tabletImageUrl && (
-                    <span className="rounded bg-indigo-950/40 border border-indigo-900/50 px-2 py-0.5 text-[10px] font-semibold text-indigo-400">
+                    <span className="rounded border border-indigo-900/50 bg-indigo-950/40 px-2 py-0.5 text-[10px] font-semibold text-indigo-400">
                       Tablet
                     </span>
                   )}
                   {slide.mobileImageUrl && (
-                    <span className="rounded bg-purple-950/40 border border-purple-900/50 px-2 py-0.5 text-[10px] font-semibold text-purple-400">
+                    <span className="rounded border border-purple-900/50 bg-purple-950/40 px-2 py-0.5 text-[10px] font-semibold text-purple-400">
                       Mobile
                     </span>
                   )}
                   {slide.actionType !== 'none' && (
-                    <span className="rounded bg-gray-800 border border-gray-700 px-2 py-0.5 text-[10px] font-black text-gray-300 uppercase">
-                      {slide.actionType === 'play' ? 'Play' : 'Details'}: {slide.mediaType} ({slide.mediaId})
+                    <span className="rounded border border-gray-700 bg-gray-800 px-2 py-0.5 text-[10px] font-black uppercase text-gray-300">
+                      {slide.actionType === 'play' ? 'Play' : 'Details'}:{' '}
+                      {slide.mediaType} ({slide.mediaId})
                     </span>
                   )}
                 </div>
-                <h4 className="mt-1 font-bold text-white">{slide.title || 'Untitled Banner'}</h4>
-                <p className="text-xs text-gray-500 line-clamp-1">{slide.description || 'No description'}</p>
+                <h4 className="mt-1 font-bold text-white">
+                  {slide.title || 'Untitled Banner'}
+                </h4>
+                <p className="line-clamp-1 text-xs text-gray-500">
+                  {slide.description || 'No description'}
+                </p>
               </div>
               <div className="flex gap-2">
                 <button
@@ -1485,7 +1583,7 @@ const CarouselConfigManager: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => openEditForm(slide, index)}
-                  className="rounded-lg bg-blue-900/20 border border-blue-900/40 p-2 text-blue-400 transition-colors hover:bg-blue-900/40"
+                  className="rounded-lg border border-blue-900/40 bg-blue-900/20 p-2 text-blue-400 transition-colors hover:bg-blue-900/40"
                   data-focusable="true"
                   title="Edit"
                 >
@@ -1494,7 +1592,7 @@ const CarouselConfigManager: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleDeleteSlide(index)}
-                  className="rounded-lg bg-red-900/20 border border-red-900/40 p-2 text-red-500 transition-colors hover:bg-red-900/40"
+                  className="rounded-lg border border-red-900/40 bg-red-900/20 p-2 text-red-500 transition-colors hover:bg-red-900/40"
                   data-focusable="true"
                   title="Delete"
                 >

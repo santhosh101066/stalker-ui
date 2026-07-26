@@ -7,6 +7,7 @@ import { getUserProgress, deleteUserProgress } from '@/services/services';
 interface ContinueWatchingProps {
   onClick: (item: MediaItem) => void;
   refreshKey?: number;
+  onHold?: (item: MediaItem) => void;
 }
 
 interface ProgressEntry {
@@ -30,18 +31,25 @@ interface ProgressEntry {
 const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   onClick,
   refreshKey,
+  onHold,
 }) => {
   const [inProgressItems, setInProgressItems] = useState<MediaItem[]>([]);
+  const [hasError, setHasError] = useState(false);
 
   const loadItems = useCallback(async () => {
     try {
+      setHasError(false);
       const progressRecords = await getUserProgress();
       const items: MediaItem[] = [];
       const addedIds = new Set<string>();
+      const addedSeriesIds = new Set<string>();
 
       // Filter and sort progress records
       const sortedRecords = progressRecords
-        .filter((record) => !record.completed && record.meta && record.meta.type !== 'tv')
+        .filter(
+          (record) =>
+            !record.completed && record.meta && record.meta.type !== 'tv'
+        )
         .sort((a, b) => {
           const timeA = a.meta.timestamp || 0;
           const timeB = b.meta.timestamp || 0;
@@ -51,7 +59,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
       for (const record of sortedRecords) {
         try {
           const entry = record.meta as ProgressEntry;
-          const displayId = entry.id || entry.itemId || entry.mediaId || record.mediaId;
+          const displayId =
+            entry.id || entry.itemId || entry.mediaId || record.mediaId;
 
           if (!displayId || addedIds.has(displayId.toString())) continue;
 
@@ -62,6 +71,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
           if (isCompleted) continue;
 
           const isSeries = (entry.is_series ?? 0) === 1;
+          const seriesId = isSeries ? entry.mediaId : undefined;
+          if (seriesId && addedSeriesIds.has(seriesId.toString())) continue;
 
           items.push({
             id: displayId.toString(),
@@ -71,10 +82,10 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               : undefined,
 
             title: isSeries
-              ? `${entry.title}${entry.episodeTitle ? ' – ' + entry.episodeTitle : ''}`
+              ? `${entry.title}${entry.series_number ? ' – Ep ' + entry.series_number : ''}`
               : entry.title,
             name: isSeries
-              ? `${entry.name || entry.title}${entry.episodeTitle ? ' – ' + entry.episodeTitle : ''}`
+              ? `${entry.name || entry.title}${entry.series_number ? ' – Ep ' + entry.series_number : ''}`
               : entry.name || entry.title,
 
             screenshot_uri: entry.screenshot_uri,
@@ -97,7 +108,11 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
             cw_episode_card_id:
               (entry as any).episodeCardId || entry.itemId || null,
           } as any);
+
           addedIds.add(displayId.toString());
+          if (seriesId) {
+            addedSeriesIds.add(seriesId.toString());
+          }
         } catch (err) {
           console.error(`Failed to parse CW entry for record`, record, err);
         }
@@ -105,6 +120,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
       setInProgressItems(items);
     } catch (err) {
       console.error('Failed to load continue watching items:', err);
+      setHasError(true);
     }
   }, []);
 
@@ -139,6 +155,28 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
     [loadItems]
   );
 
+  if (hasError) {
+    return (
+      <div className="mb-8 px-2 text-center sm:px-0">
+        <h2 className="mb-2 text-xl font-bold text-white sm:text-left sm:text-2xl">
+          Continue Watching
+        </h2>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-red-500/20 bg-red-950/20 p-6">
+          <p className="mb-4 text-red-400">
+            Failed to load continue watching items.
+          </p>
+          <button
+            onClick={loadItems}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            data-focusable="true"
+          >
+            Reload
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (inProgressItems.length === 0) {
     return null;
   }
@@ -157,7 +195,6 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               onClick={(e) => handleDismiss(e, item.id)}
               title="Remove from Continue Watching"
               aria-label="Remove"
-              data-focusable="true"
             >
               ×
             </button>
@@ -165,6 +202,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               item={item}
               onClick={onClick}
               progressPercent={item.progressPercent}
+              onHold={onHold}
             />
           </div>
         ))}
