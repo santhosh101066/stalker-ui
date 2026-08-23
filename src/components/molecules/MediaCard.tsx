@@ -18,13 +18,10 @@ const MediaCard: React.FC<MediaCardProps> = ({
   onHold,
 }) => {
   const [imageError, setImageError] = useState(false);
-
   const [isVisible, setIsVisible] = useState(false);
   const cardRef = React.useRef<HTMLDivElement>(null);
   const pressTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const isLongPress = React.useRef(false);
-
-  const [isHolding, setIsHolding] = useState(false);
 
   const displayTitle = item.title || item.name;
   const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
@@ -69,24 +66,23 @@ const MediaCard: React.FC<MediaCardProps> = ({
     };
   }, []);
 
+  // Touch / Pointer hold support (for mobile/tablet touches only)
   const startPress = useCallback(
-    (e: React.TouchEvent | React.MouseEvent | React.KeyboardEvent) => {
-      if (e.type === 'keydown' && 'keyCode' in e && e.keyCode !== 13) return;
+    (e: React.TouchEvent | React.MouseEvent) => {
+      if ('button' in e && e.button !== 0) return;
       isLongPress.current = false;
-      setIsHolding(true);
       if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
       pressTimerRef.current = setTimeout(() => {
         isLongPress.current = true;
         if (onHold) {
           onHold(item);
         }
-      }, 800);
+      }, 700);
     },
     [item, onHold]
   );
 
   const endPress = useCallback(() => {
-    setIsHolding(false);
     if (pressTimerRef.current) {
       clearTimeout(pressTimerRef.current);
       pressTimerRef.current = null;
@@ -116,16 +112,6 @@ const MediaCard: React.FC<MediaCardProps> = ({
       onMouseDown={startPress}
       onMouseUp={endPress}
       onMouseLeave={endPress}
-      onKeyDown={(e) => {
-        if (e.keyCode === 13) {
-          startPress(e);
-        }
-      }}
-      onKeyUp={(e) => {
-        if (e.keyCode === 13) {
-          endPress();
-        }
-      }}
       title={displayTitle}
       data-focusable="true"
       tabIndex={-1}
@@ -159,9 +145,9 @@ const MediaCard: React.FC<MediaCardProps> = ({
           </div>
         )}
       </div>
-      <div className="flex min-h-[48px] items-center justify-center p-3 md:min-h-[56px] md:p-4">
+      <div className="relative flex min-h-[48px] items-center justify-center overflow-hidden p-3 md:min-h-[56px] md:p-4">
         <h3
-          className={`w-full text-center text-sm font-bold text-white transition-colors duration-300 group-hover:text-stalker-light md:text-base ${isHolding ? 'line-clamp-none whitespace-normal break-words' : 'line-clamp-1 overflow-hidden text-ellipsis whitespace-nowrap'}`}
+          className="card-title-text w-full text-center text-sm font-bold text-white transition-colors duration-300 group-hover:text-stalker-light md:text-base line-clamp-1 overflow-hidden text-ellipsis whitespace-nowrap"
         >
           {displayTitle}
         </h3>

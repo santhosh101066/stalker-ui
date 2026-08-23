@@ -24,7 +24,23 @@ export const SettingsMenu = React.memo(() => {
 
   const qualities = useVideoQualityOptions({ auto: true, sort: 'ascending' });
   const audioOptions = useAudioOptions();
-  const captionOptions = useCaptionOptions();
+  const rawCaptionOptions = useCaptionOptions();
+  const captionOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    const filtered = rawCaptionOptions.filter((opt) => {
+      const key = `${opt.value}-${opt.label}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        return true;
+      }
+      return false;
+    });
+
+    return Object.assign(filtered, {
+      selectedValue: rawCaptionOptions.selectedValue,
+      disabled: rawCaptionOptions.disabled,
+    });
+  }, [rawCaptionOptions]);
 
   // Close menu on click outside
   React.useEffect(() => {

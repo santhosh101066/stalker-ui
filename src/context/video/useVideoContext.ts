@@ -1,10 +1,11 @@
-import { useContext } from 'react';
-import { VideoContext } from '@/context/video/VideoContextTypes';
+import { useVideoStore } from '@/stores/useVideoStore';
+import type { VideoContextType } from '@/context/video/VideoContextTypes';
 
-export const useVideoContext = () => {
-  const context = useContext(VideoContext);
-  if (context === undefined) {
-    throw new Error('useVideoContext must be used within a VideoProvider');
-  }
-  return context;
+/**
+ * useVideoContext hook adapter backed by Zustand useVideoStore.
+ * Allows all video components (TopBar, SettingsMenu, TVControls, VODControls, VideoPlayerContent)
+ * to continue functioning seamlessly while also opening the path to granular Zustand selectors.
+ */
+export const useVideoContext = (): VideoContextType => {
+  return useVideoStore();
 };

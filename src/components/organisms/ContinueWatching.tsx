@@ -2,13 +2,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import MediaCard from '@/components/molecules/MediaCard';
 import type { MediaItem } from '@/types';
-import { getUserProgress, deleteUserProgress } from '@/services/services';
-
-interface ContinueWatchingProps {
-  onClick: (item: MediaItem) => void;
-  refreshKey?: number;
-  onHold?: (item: MediaItem) => void;
-}
+import {
+  getUserProgress,
+  deleteUserProgress,
+  type ProgressRecord,
+} from '@/services/services';
 
 interface ProgressEntry {
   id?: string;
@@ -28,10 +26,18 @@ interface ProgressEntry {
   timestamp: number;
 }
 
+interface ContinueWatchingProps {
+  onClick: (item: MediaItem) => void;
+  refreshKey?: number;
+  onHold?: (item: MediaItem) => void;
+  progressRecords?: ProgressRecord[];
+}
+
 const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   onClick,
   refreshKey,
   onHold,
+  progressRecords: initialRecords,
 }) => {
   const [inProgressItems, setInProgressItems] = useState<MediaItem[]>([]);
   const [hasError, setHasError] = useState(false);
@@ -39,7 +45,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   const loadItems = useCallback(async () => {
     try {
       setHasError(false);
-      const progressRecords = await getUserProgress();
+      const progressRecords = initialRecords || (await getUserProgress());
       const items: MediaItem[] = [];
       const addedIds = new Set<string>();
       const addedSeriesIds = new Set<string>();
@@ -122,7 +128,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
       console.error('Failed to load continue watching items:', err);
       setHasError(true);
     }
-  }, []);
+  }, [initialRecords]);
 
   useEffect(() => {
     loadItems();

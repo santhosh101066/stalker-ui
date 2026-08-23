@@ -52,6 +52,26 @@ body.tizen-device *:focus {
   box-shadow: 0 0 15px rgba(99, 102, 241, 0.6) !important;
 }
 
+/* Card title handling on focus / hover: prevent layout reflow while ensuring readability */
+.focused .card-title-text,
+.group:hover .card-title-text {
+  color: #818cf8;
+}
+
+@keyframes title-marquee {
+  0%, 20% {
+    transform: translateX(0%);
+  }
+  80%, 100% {
+    transform: translateX(-30%);
+  }
+}
+
+.focused .card-title-text {
+  will-change: transform;
+}
+
+
 /* ── QR Scanner Styling Overrides ── */
 #reader {
   border: none !important;

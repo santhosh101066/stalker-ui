@@ -22,6 +22,7 @@ import {
   getSeries,
 } from '@/services/services';
 import { useAuth } from '@/context/AuthContext';
+import { useVideoStore } from '@/stores/useVideoStore';
 
 interface VideoProviderProps {
   children: ReactNode;
@@ -641,10 +642,16 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       });
     }
 
-    if (dur > 0 && contentType !== 'tv' && time / dur >= 0.9 && mediaId) {
+    const lastSavedTimeRef = (player as any)._lastSavedTime || 0;
+    if (time > 2 && Math.abs(time - lastSavedTimeRef) >= 30) {
+      (player as any)._lastSavedTime = time;
+      saveProgressRef.current();
+    }
+
+    if (dur > 0 && contentType !== 'tv' && time / dur >= 0.9) {
       completePlayback();
     }
-  }, [contentType, mediaId, itemId, initialPlaybackState, completePlayback]);
+  }, [contentType, initialPlaybackState, completePlayback, itemId, mediaId]);
 
   const handleError = useCallback(
     async (event: any) => {
@@ -719,15 +726,16 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         setIsRecovering(false);
       }
     },
-    [retryCount, contentType, streamUrl]
+    [retryCount, streamUrl]
   );
 
   const saveProgress = useCallback(() => {
     if (contentType === 'tv') return;
     const player = playerRef.current;
+    const resolvedMediaId = mediaId || itemId || item?.id;
     if (
       !player ||
-      !mediaId ||
+      !resolvedMediaId ||
       !player.duration ||
       player.duration <= 0 ||
       player.currentTime <= 2
@@ -736,11 +744,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
     if (player.currentTime / player.duration >= 0.9) return;
 
-    const targetKeyId = itemId && itemId !== mediaId ? itemId : mediaId;
+    const targetKeyId = itemId && itemId !== resolvedMediaId ? itemId : resolvedMediaId;
     const progressData = {
       id: targetKeyId,
-      playbackFileId: itemId || mediaId,
-      mediaId,
+      playbackFileId: itemId || resolvedMediaId,
+      mediaId: resolvedMediaId,
       itemId,
       seasonId,
       categoryId,
@@ -777,27 +785,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     ).catch((err) => {
       console.error('Failed to save progress to DB:', err);
     });
-    if (mediaId) {
-      saveUserProgress(mediaId, player.currentTime, false, progressData).catch(
-        () => {}
-      );
-    }
-  }, [
-    contentType,
-    mediaId,
-    itemId,
-    seasonId,
-    categoryId,
-    seriesItem,
-    item?._episodeCardId,
-    item?.id,
-    item?.name,
-    item?.title,
-    item?.screenshot_uri,
-    item?.cmd,
-    item?.series_number,
-    rawStreamUrl,
-  ]);
+  }, [contentType, mediaId, itemId, item, seasonId, categoryId, seriesItem, rawStreamUrl]);
+
+  const handlePause = useCallback(() => {
+    saveProgress();
+  }, [saveProgress]);
 
   const handleEnded = useCallback(() => {
     completePlayback();
@@ -1170,12 +1162,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     onProviderChange,
     handleCanPlay,
     handleTimeUpdate,
+    handlePause,
     handleError,
     handleEnded,
     toggleChannelList,
     handleVideoClick: showControlsAndCursor,
     handleMouseMove: showControlsAndCursor,
   };
+
+  // Sync state to useVideoStore
+  useEffect(() => {
+    useVideoStore.getState().setVideoContext(value);
+  });
 
   return (
     <VideoContext.Provider value={value}>{children}</VideoContext.Provider>

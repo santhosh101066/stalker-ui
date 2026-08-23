@@ -12,6 +12,7 @@ import {
   MediaProvider,
   Captions,
   useMediaRemote,
+  useCaptionOptions,
   type PlayerSrc,
 } from '@vidstack/react';
 import '@vidstack/react/player/styles/base.css';
@@ -23,6 +24,43 @@ import EpisodeOverlay, {
   type EpisodeOverlayRef,
 } from '@/components/organisms/EpisodeOverlay';
 import '@/components/organisms/VideoPlayerContent.css';
+
+/**
+ * Child component that lives INSIDE <MediaPlayer> to safely access Vidstack's MediaPlayer context
+ */
+const AutoEnableCaptions = React.memo(() => {
+  const captionOptions = useCaptionOptions();
+
+  useEffect(() => {
+    if (!captionOptions || captionOptions.length <= 1) return;
+
+    // If a subtitle track is already active (not 'off'), do nothing
+    if (captionOptions.selectedValue && captionOptions.selectedValue !== 'off') {
+      return;
+    }
+
+    // Find English or first non-off track
+    const preferredOption =
+      captionOptions.find(
+        (opt) =>
+          opt.value !== 'off' &&
+          (opt.label.toLowerCase().includes('eng') ||
+            opt.label.toLowerCase().includes('en'))
+      ) || captionOptions.find((opt) => opt.value !== 'off');
+
+    if (preferredOption && typeof preferredOption.select === 'function') {
+      console.log(
+        '[Captions Auto-Enable] Auto-selecting subtitle track:',
+        preferredOption.label
+      );
+      preferredOption.select();
+    }
+  }, [captionOptions]);
+
+  return null;
+});
+
+AutoEnableCaptions.displayName = 'AutoEnableCaptions';
 
 import { BufferingOverlay } from '@/components/molecules/BufferingOverlay';
 import { SeekOverlay } from '@/components/molecules/SeekOverlay';
@@ -52,6 +90,7 @@ const VideoPlayerContent: React.FC = () => {
 
     streamUrl,
     rawStreamUrl,
+    mediaId,
     contentType,
     itemId,
     item,
@@ -94,6 +133,7 @@ const VideoPlayerContent: React.FC = () => {
     subtitles,
     favorites,
     recentChannels,
+    handlePause,
   } = useVideoContext();
 
   const remote = useMediaRemote(playerRef);
@@ -173,7 +213,7 @@ const VideoPlayerContent: React.FC = () => {
       player.removeEventListener('pause', handlePause);
       player.removeEventListener('stalled', handleStalled);
     };
-  }, [reloadTrigger, useProxy]);
+  }, [reloadTrigger, useProxy, playerRef]);
 
   // 🚀 FIX 1: Synchronous Navigation Ref (Prevents getting stuck on fast clicks)
   const navRef = useRef({
@@ -557,6 +597,9 @@ const VideoPlayerContent: React.FC = () => {
     playPrevEpisode,
     settingsMenuRef,
     setControlsVisible,
+    seekOverlay,
+    showNextEpisodeButton,
+    setShowNextEpisodeButton,
   ]);
 
   // Handle Focus CSS Classes
@@ -776,7 +819,7 @@ const VideoPlayerContent: React.FC = () => {
         className={`group relative h-full w-full overflow-hidden ${!cursorVisible && !controlsVisible ? 'cursor-none' : ''}`}
       >
         <MediaPlayer
-          key={`${reloadTrigger}-${useProxy ? 'proxied' : 'direct'}`}
+          key={`${rawStreamUrl || streamUrl || ''}-${reloadTrigger}-${useProxy ? 'proxied' : 'direct'}`}
           className="media-provider h-full w-full"
           title={
             item?.title || seriesItem?.title || channelInfo?.name || 'Video'
@@ -796,6 +839,7 @@ const VideoPlayerContent: React.FC = () => {
           onProviderChange={onProviderChange}
           onCanPlay={handleCanPlay}
           onTimeUpdate={handleTimeUpdate}
+          onPause={handlePause}
           onError={handleError}
           onEnded={handleEnded}
           onDoubleClick={() => {
@@ -808,7 +852,7 @@ const VideoPlayerContent: React.FC = () => {
           <MediaProvider>
             {item?.subtitles?.map((sub: any, index: number) => (
               <track
-                key={index}
+                key={`item-sub-${itemId || mediaId || ''}-${sub.url}-${index}`}
                 src={sub.url}
                 kind="subtitles"
                 label={sub.language}
@@ -818,7 +862,7 @@ const VideoPlayerContent: React.FC = () => {
             ))}
             {subtitles?.map((sub: any, index: number) => (
               <track
-                key={`dynamic-sub-${sub.id}-${index}`}
+                key={`dynamic-sub-${itemId || mediaId || ''}-${sub.id}-${sub.src}-${index}`}
                 src={sub.src}
                 kind="subtitles"
                 label={sub.label}
@@ -827,6 +871,9 @@ const VideoPlayerContent: React.FC = () => {
               />
             ))}
           </MediaProvider>
+
+          {/* Auto-enable first / English caption track */}
+          <AutoEnableCaptions />
 
           {/* Transparent Gesture Overlay to intercept touches on Vidstack media provider */}
           <div
@@ -963,14 +1010,6 @@ const VideoPlayerContent: React.FC = () => {
             </div>
           )}
 
-          {showExitToast && (
-            <div className="pointer-events-none absolute bottom-20 left-1/2 z-[100] -translate-x-1/2 rounded-full border border-gray-700 bg-black/90 px-6 py-3 text-white shadow-xl backdrop-blur-md transition-all duration-300">
-              <span className="text-sm font-medium tracking-wide">
-                Press BACK again to exit
-              </span>
-            </div>
-          )}
-
           {showNextEpisodeButton && (
             <div className="absolute bottom-24 right-8 z-[90] flex items-center gap-3">
               <button
@@ -1007,6 +1046,14 @@ const VideoPlayerContent: React.FC = () => {
 
           <BufferingOverlay />
         </MediaPlayer>
+
+        {showExitToast && (
+          <div className="pointer-events-none fixed bottom-20 left-1/2 z-[9999] -translate-x-1/2 rounded-full border border-gray-700 bg-black/95 px-6 py-3 text-white shadow-2xl backdrop-blur-md transition-all duration-300">
+            <span className="text-sm font-medium tracking-wide">
+              Press BACK again to exit
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

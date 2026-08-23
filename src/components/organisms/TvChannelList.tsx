@@ -114,13 +114,13 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
     );
 
     useEffect(() => {
-      if (!selectedGroup && channelGroups.length > 0) {
+      if (channelGroups.length > 0) {
         const indexes = findInitialIndexes();
         setSelectedGroup(channelGroups[indexes.groupIdx] || channelGroups[0]);
         setFocusedGroupIndex(indexes.groupIdx);
         setFocusedChannelIndex(indexes.channelIdx);
       }
-    }, [selectedGroup, channelGroups, findInitialIndexes]);
+    }, [currentItemId, channelGroups, findInitialIndexes]);
 
     const groupListRef = useRef<HTMLDivElement>(null);
     const channelListRef = useRef<HTMLDivElement>(null);
@@ -263,10 +263,9 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
     useEffect(() => {
       const timer = setTimeout(() => {
         if (channelListRef.current) {
-          const items = channelListRef.current.querySelectorAll(
-            '[data-focusable="true"]'
-          );
-          const focusedItem = items[focusedChannelIndex] as HTMLElement;
+          const focusedItem = channelListRef.current.querySelector(
+            `[data-channel-index="${focusedChannelIndex}"]`
+          ) as HTMLElement;
 
           if (focusedItem) {
             focusedItem.scrollIntoView({
@@ -513,6 +512,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
                           key={item.id || actualIndex}
                           item={item}
                           onClick={onChannelSelect}
+                          channelIndex={actualIndex}
                           isFocused={
                             focusedColumn === 'channels' &&
                             focusedChannelIndex === actualIndex

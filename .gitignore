@@ -17,12 +17,22 @@ dist-ssr
 !.vscode/extensions.json
 .idea
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-# deploy.sh
+*.swp
+*.swo
+
+# Temporary & build files
+.mem
+*.tsbuildinfo
+
 # Environment files
 .env
 .env.local

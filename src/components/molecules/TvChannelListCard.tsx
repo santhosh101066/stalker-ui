@@ -6,12 +6,14 @@ interface TvChannelListCardProps {
   item: MediaItem;
   onClick: (item: MediaItem) => void;
   isFocused: boolean;
+  channelIndex?: number;
 }
 
 const TvChannelListCard: React.FC<TvChannelListCardProps> = ({
   item,
   onClick,
   isFocused,
+  channelIndex,
 }) => {
   const displayTitle = item.name || item.title || 'Unknown Channel';
   const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
@@ -30,6 +32,7 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = ({
       }`}
       onClick={() => onClick(item)}
       data-focusable="true"
+      data-channel-index={channelIndex !== undefined ? channelIndex : undefined}
       tabIndex={-1}
     >
       <span

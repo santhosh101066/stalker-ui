@@ -12,6 +12,7 @@ import VideoPlayer from '@/components/organisms/VideoPlayer';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import MainContentGrid from '@/components/organisms/MainContentGrid';
 import DetailModal from '@/components/organisms/DetailModal';
+import { ReloadPrompt } from '@/components/organisms/ReloadPrompt';
 
 const Home = React.lazy(() => import('@/components/pages/Home'));
 const Login = React.lazy(() => import('@/components/pages/Login'));
@@ -118,7 +119,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     setContext,
     setTotalItemsCount,
     isRestoringFromHistory,
-    setDetailItem
+    setDetailItem,
+    useCallback(() => {
+      setCwRefreshKey((prev) => prev + 1);
+    }, [setCwRefreshKey])
   );
 
   const onClearWatched = useCallback(
@@ -358,8 +362,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           context={context}
           contentType={contentType}
           mediaId={
-            context.movieId ??
-            (contentType === 'movie' && currentItem ? currentItem.id : null)
+            (contentType === 'movie'
+              ? currentItem?.id ?? context.movieId
+              : context.movieId ?? currentItem?.id) ?? null
           }
           item={currentItem}
           seriesItem={currentSeriesItem}
@@ -485,20 +490,24 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               }
 
               const isSeries = item.is_episode ? '1' : '0';
-              const cmdParam = downloadItem.cmd
-                ? `&cmd=${encodeURIComponent(downloadItem.cmd)}`
+              const targetCmd = downloadItem.cmd || item.cmd;
+              const cmdParam = targetCmd
+                ? `&cmd=${encodeURIComponent(targetCmd)}`
                 : '';
 
               let seriesVal = '';
               if (item.series_number !== undefined) {
                 seriesVal = String(item.series_number);
+              } else if (downloadItem.series_number !== undefined) {
+                seriesVal = String(downloadItem.series_number);
               } else if (item.is_episode) {
                 seriesVal = '1';
               }
               const seriesParam = seriesVal ? `&series=${seriesVal}` : '';
 
               const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
-              const downloadUrl = `${baseUrl}/api/v2/download?id=${downloadItem.id}&isSeries=${isSeries}${seriesParam}${cmdParam}`;
+              const targetId = downloadItem.id || item.id;
+              const downloadUrl = `${baseUrl}/api/v2/download?id=${encodeURIComponent(targetId)}&isSeries=${isSeries}${seriesParam}${cmdParam}`;
 
               window.open(downloadUrl, '_blank');
               toast.success('Download started!');
@@ -620,6 +629,7 @@ export default function App() {
           'text-sm font-medium p-3 flex items-start text-gray-300'
         }
       />
+      <ReloadPrompt />
     </ServerConnectionGuard>
   );
 }

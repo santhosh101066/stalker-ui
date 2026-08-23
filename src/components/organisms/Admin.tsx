@@ -31,7 +31,7 @@ import { useSocket } from '@/context/useSocket';
 import { useAuth } from '@/context/AuthContext';
 import UserManager from '@/components/organisms/UserManager';
 
-export const STB_MODELS = [
+const STB_MODELS = [
   'MAG270',
   'MAG250',
   'MAG254',
@@ -706,7 +706,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                                 name="authType"
                                 value="mac"
                                 checked={(config.authType || 'mac') === 'mac'}
-                                onChange={() => handleInputChange({ target: { name: 'authType', value: 'mac' } } as any)}
+                                onChange={handleInputChange}
                                 className="h-4 w-4 text-blue-600"
                               />
                               MAC Only (Standard)
@@ -717,7 +717,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                                 name="authType"
                                 value="credentials"
                                 checked={config.authType === 'credentials'}
-                                onChange={() => handleInputChange({ target: { name: 'authType', value: 'credentials' } } as any)}
+                                onChange={handleInputChange}
                                 className="h-4 w-4 text-blue-600"
                               />
                               Username & Password + Device Credentials
@@ -776,7 +776,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                             <select
                               name="stbType"
                               value={config.stbType || 'MAG250'}
-                              onChange={handleInputChange as any}
+                              onChange={handleInputChange}
                               className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none transition-all focus:border-blue-500"
                             >
                               {STB_MODELS.map((model) => (

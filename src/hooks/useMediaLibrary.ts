@@ -21,7 +21,7 @@ import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/services/services';
 import { isTizenDevice } from '@/utils/helpers';
 
-export const getInitialState = (): {
+const getInitialState = (): {
   initialType: 'movie' | 'series' | 'tv';
   initialTitle: string;
   initialCategory: string | null;
@@ -48,7 +48,10 @@ export const initialContext: ContextType = {
   sort: 'latest',
 };
 
+import { useVideoStore } from '@/stores/useVideoStore';
+
 export function useMediaLibrary() {
+  const isVideoPlaying = useVideoStore((state) => !!state.streamUrl);
   const { user, updatePreferences } = useAuth();
   const [context, setContext] = useState<ContextType>(initialContext);
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -150,7 +153,7 @@ export function useMediaLibrary() {
     if (user) {
       fetchProgress();
     }
-  }, [user?.id, fetchProgress, cwRefreshKey]);
+  }, [user, fetchProgress, cwRefreshKey]);
 
   const isFetchingMore = useRef(false);
   const isRestoringFromHistory = useRef(false);
@@ -325,7 +328,9 @@ export function useMediaLibrary() {
             const categoryObj = loadedCategories.find(
               (cat) => String(cat.id) === String(prevContext.category)
             );
-            const isCensored = categoryObj && String((categoryObj as any).censored) === '1';
+            const isCensored =
+              categoryObj &&
+              String((categoryObj as unknown as Record<string, unknown>).censored) === '1';
             if (!categoryObj || isCensored) {
               const fallbackTitle = type === 'movie' ? 'Movies' : 'Series';
               const updatedCtx = {
@@ -382,14 +387,15 @@ export function useMediaLibrary() {
   useEffect(() => {
     if (!providerKey) return;
     fetchCarousel();
+    const lastPlayedTvChannelId =
+      user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
+
     if (contentType !== 'tv') {
       fetchVodCategories(contentType as 'movie' | 'series');
     } else {
       loadEpgData();
       if (isTizen) {
-        const lastPlayedId =
-          user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
-        setPlayLastTvChannel(lastPlayedId || '__play_first__');
+        setPlayLastTvChannel(lastPlayedTvChannelId || '__play_first__');
       }
     }
   }, [
@@ -399,7 +405,7 @@ export function useMediaLibrary() {
     fetchVodCategories,
     loadEpgData,
     isTizen,
-    user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'],
+    user?.preferences?.lastSelectedCategory,
   ]);
 
   const handlePageChange = useCallback(
@@ -575,7 +581,13 @@ export function useMediaLibrary() {
 
   useEffect(() => {
     const isTizen = !!(window as Window & { tizen?: unknown }).tizen;
-    if (isTizen || contentType === 'tv' || loading || isFetchingMore.current)
+    if (
+      isVideoPlaying ||
+      isTizen ||
+      contentType === 'tv' ||
+      loading ||
+      isFetchingMore.current
+    )
       return;
 
     if (isRestoringFromHistory.current) {
@@ -593,12 +605,19 @@ export function useMediaLibrary() {
       }
     }, 100);
     return () => clearTimeout(timer);
-  }, [items, loading, contentType, totalItemsCount, handlePageChange]);
+  }, [
+    items,
+    loading,
+    contentType,
+    totalItemsCount,
+    handlePageChange,
+    isVideoPlaying,
+  ]);
 
   useEffect(() => {
     const handleScroll = () => {
       const isTizen = !!(window as Window & { tizen?: unknown }).tizen;
-      if (isTizen || contentType === 'tv') return;
+      if (isVideoPlaying || isTizen || contentType === 'tv') return;
 
       const buffer = 200;
       const isNearBottom =
@@ -610,7 +629,7 @@ export function useMediaLibrary() {
     };
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [contentType, handlePageChange]);
+  }, [contentType, handlePageChange, isVideoPlaying]);
 
   useEffect(() => {
     const handleConfigChange = async () => {
@@ -676,6 +695,8 @@ export function useMediaLibrary() {
     fetchCarousel,
     fetchVodCategories,
     user?.id,
+    user?.preferences?.lastSelectedCategory,
+    user?.preferences?.lastSelectedCategoryTitle,
     providerKey,
     fetchProviderKey,
   ]);

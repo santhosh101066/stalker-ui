@@ -150,6 +150,7 @@ const MainContentGrid = React.memo(
                 onClick={handleItemClick}
                 refreshKey={cwRefreshKey}
                 onHold={onDeleteProgress}
+                progressRecords={progressRecords}
               />
             )}
 
@@ -205,16 +206,52 @@ const MainContentGrid = React.memo(
                     })()
                   ) : (
                     (() => {
-                      const record = progressRecords.find(
+                      // Match direct media ID or season-level progress from series / episode records
+                      const isSeason = !!item.is_season || (contentType === 'series' && !!context.movieId && !context.seasonId);
+                      let record = progressRecords.find(
                         (r) => String(r.mediaId) === String(item.id)
                       );
+                      
+                      let isCompleted = record?.completed;
+                      let progressPercent = record?.meta?.progressPercent;
+
+                      if (isSeason && progressRecords.length > 0) {
+                        const seasonKey = String(item.id);
+                        const itemRecord = item as unknown as Record<string, unknown>;
+                        const seasonNum = itemRecord.season ?? itemRecord.series_number;
+
+                        // Find any progress records matching this season for the active series
+                        const matchingSeasonRecords = progressRecords.filter((r) => {
+                          const meta = r.meta as Record<string, unknown> | undefined;
+                          if (!meta) return false;
+                          const matchesSeasonId = meta.seasonId && String(meta.seasonId) === seasonKey;
+                          const matchesSeasonNum = seasonNum !== undefined && meta.season_number === seasonNum;
+                          const matchesSeries = context.movieId && String(meta.itemId || meta.mediaId) === String(context.movieId);
+                          return (matchesSeasonId || matchesSeasonNum) && (!context.movieId || matchesSeries);
+                        });
+
+                        if (matchingSeasonRecords.length > 0) {
+                          // If at least one episode is in progress or completed
+                          const activeEp = matchingSeasonRecords.find((r) => !r.completed);
+                          if (activeEp) {
+                            record = activeEp;
+                            progressPercent = activeEp.meta?.progressPercent;
+                            isCompleted = false;
+                          } else {
+                            // All tracked episodes in this season are completed
+                            isCompleted = true;
+                            record = matchingSeasonRecords[0];
+                          }
+                        }
+                      }
+
                       return (
                         <MediaCard
                           key={`${item.id}-${index}`}
                           item={item}
                           onClick={handleItemClick}
-                          isCompleted={record?.completed}
-                          progressPercent={record?.meta?.progressPercent}
+                          isCompleted={isCompleted}
+                          progressPercent={progressPercent}
                           onHold={record ? onDeleteProgress : undefined}
                         />
                       );

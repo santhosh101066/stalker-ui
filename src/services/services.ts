@@ -226,9 +226,31 @@ export interface ProgressRecord {
   updatedAt?: string;
 }
 
-export const getUserProgress = async (): Promise<ProgressRecord[]> => {
-  const response = await api.get<ProgressRecord[]>('/user/progress');
-  return response.data || [];
+let progressInFlight: Promise<ProgressRecord[]> | null = null;
+let lastProgressFetchTime = 0;
+let cachedProgress: ProgressRecord[] | null = null;
+
+export const getUserProgress = async (forceFresh = false): Promise<ProgressRecord[]> => {
+  const now = Date.now();
+  if (!forceFresh && cachedProgress && now - lastProgressFetchTime < 2000) {
+    return cachedProgress;
+  }
+  if (progressInFlight) {
+    return progressInFlight;
+  }
+
+  progressInFlight = (async () => {
+    try {
+      const response = await api.get<ProgressRecord[]>('/user/progress');
+      cachedProgress = response.data || [];
+      lastProgressFetchTime = Date.now();
+      return cachedProgress;
+    } finally {
+      progressInFlight = null;
+    }
+  })();
+
+  return progressInFlight;
 };
 
 export const saveUserProgress = async (
@@ -237,6 +259,7 @@ export const saveUserProgress = async (
   completed: boolean,
   meta?: Record<string, any>
 ): Promise<{ success: boolean }> => {
+  cachedProgress = null;
   const response = await api.put<{ success: boolean }>('/user/progress', {
     mediaId,
     progress,
@@ -249,6 +272,7 @@ export const saveUserProgress = async (
 export const deleteUserProgress = async (
   mediaId: string
 ): Promise<{ success: boolean }> => {
+  cachedProgress = null;
   const response = await api.delete<{ success: boolean }>(
     `/user/progress/${encodeURIComponent(mediaId)}`
   );

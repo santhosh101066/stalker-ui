@@ -26,7 +26,7 @@ interface UserRecord {
   createdAt: string;
   preferences?: {
     allowAdult?: boolean;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
 

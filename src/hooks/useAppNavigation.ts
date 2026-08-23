@@ -67,7 +67,8 @@ export function useAppNavigation(
   setContext: React.Dispatch<React.SetStateAction<ContextType>>,
   setTotalItemsCount: React.Dispatch<React.SetStateAction<number>>,
   isRestoringFromHistory: React.MutableRefObject<boolean>,
-  onOpenDetail?: (item: MediaItem) => void
+  onOpenDetail?: (item: MediaItem) => void,
+  onExitPlayer?: () => void
 ) {
   const { user, updatePreferences } = useAuth();
   const isTizen = isTizenDevice();
@@ -488,6 +489,7 @@ export function useAppNavigation(
       setRawStreamUrl(null);
       setCurrentItem(null);
       setResumePlaybackState(undefined);
+      onExitPlayer?.();
       return;
     }
 
@@ -523,6 +525,7 @@ export function useAppNavigation(
     setContext,
     setTotalItemsCount,
     fetchData,
+    onExitPlayer,
   ]);
 
   const closePlayer = useCallback(() => {

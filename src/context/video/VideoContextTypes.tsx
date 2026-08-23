@@ -95,6 +95,7 @@ export interface VideoContextType {
   // --- Vidstack Native Event Handlers ---
   handleCanPlay: () => void;
   handleTimeUpdate: (e?: any) => void;
+  handlePause?: () => void;
   handleError: (e: any) => void;
   handleEnded: () => void;
   handleVideoClick: () => void;
