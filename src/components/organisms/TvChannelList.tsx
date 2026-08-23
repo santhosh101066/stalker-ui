@@ -54,7 +54,13 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       let targetGroupIdx = 0;
 
       if (resolvedGroupIdx > -1) {
-        targetGroupIdx = resolvedGroupIdx;
+        const targetGroup = channelGroups[resolvedGroupIdx];
+        if (targetGroup?.censored == 1) {
+          const allIdx = channelGroups.findIndex((g) => g.id === 'all');
+          targetGroupIdx = allIdx > -1 ? allIdx : 0;
+        } else {
+          targetGroupIdx = resolvedGroupIdx;
+        }
       } else {
         const allIdx = channelGroups.findIndex((g) => g.id === 'all');
         targetGroupIdx = allIdx > -1 ? allIdx : 0;
@@ -275,7 +281,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
 
     return (
       <div
-        className={`glass-panel absolute left-0 top-0 z-40 flex h-full flex-row shadow-2xl transition-all duration-300 ${
+        className={`glass-panel absolute left-0 top-0 z-30 flex h-full flex-row shadow-2xl transition-all duration-300 ${
           isOverlay
             ? 'w-full md:w-auto md:max-w-[480px] lg:max-w-[560px]'
             : 'w-full'
@@ -477,17 +483,53 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
                 <p className="text-lg font-medium">No channels found</p>
               </div>
             ) : (
-              filteredChannels.map((item, index) => (
-                <TvChannelListCard
-                  key={item.id}
-                  item={item}
-                  onClick={onChannelSelect}
-                  isFocused={
-                    focusedColumn === 'channels' &&
-                    focusedChannelIndex === index
-                  }
-                />
-              ))
+              (() => {
+                const WINDOW_SIZE = 40;
+                const startIndex = Math.max(
+                  0,
+                  Math.min(
+                    focusedChannelIndex - 15,
+                    filteredChannels.length - WINDOW_SIZE
+                  )
+                );
+                const endIndex = Math.min(
+                  filteredChannels.length,
+                  startIndex + WINDOW_SIZE
+                );
+                const visibleChannels = filteredChannels.slice(
+                  startIndex,
+                  endIndex
+                );
+
+                return (
+                  <>
+                    {startIndex > 0 && (
+                      <div style={{ height: `${startIndex * 52}px` }} />
+                    )}
+                    {visibleChannels.map((item, relIndex) => {
+                      const actualIndex = startIndex + relIndex;
+                      return (
+                        <TvChannelListCard
+                          key={item.id || actualIndex}
+                          item={item}
+                          onClick={onChannelSelect}
+                          isFocused={
+                            focusedColumn === 'channels' &&
+                            focusedChannelIndex === actualIndex
+                          }
+                        />
+                      );
+                    })}
+                    {endIndex < filteredChannels.length && (
+                      <div
+                        style={{
+                          height: `${(filteredChannels.length - endIndex) * 52}px`,
+                        }}
+                      />
+                    )}
+                  </>
+                );
+              })()
             )}
           </div>
         </div>

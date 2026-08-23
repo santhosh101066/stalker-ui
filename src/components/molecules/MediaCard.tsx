@@ -34,7 +34,7 @@ const MediaCard: React.FC<MediaCardProps> = ({
   const imageUrl = item.screenshot_uri
     ? item.screenshot_uri.startsWith('http')
       ? item.screenshot_uri
-      : `${baseUrl}/api/images${item.screenshot_uri}`
+      : `${baseUrl}/api/images${item.screenshot_uri.startsWith('/') ? '' : '/'}${item.screenshot_uri}`
     : null;
 
   useEffect(() => {

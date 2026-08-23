@@ -5,8 +5,9 @@ import {
   useAudioOptions,
   useCaptionOptions,
   GoogleCastButton,
+  AirPlayButton,
 } from '@vidstack/react';
-import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X } from 'lucide-react';
+import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, Airplay } from 'lucide-react';
 import { FaChromecast } from 'react-icons/fa';
 
 export const SettingsMenu = React.memo(() => {
@@ -230,6 +231,21 @@ export const SettingsMenu = React.memo(() => {
       {/* CAST SUBMENU */}
       {activeSettingsMenu === 'cast' && (
         <div className="flex max-h-[250px] flex-col overflow-y-auto overflow-x-hidden">
+          <AirPlayButton
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => {
+              setIsSettingsMenuOpen(false);
+              setFocusedIndex(0);
+            }}
+            className="mb-1 flex w-full items-center justify-between rounded border-b border-gray-700/40 px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <div className="flex items-center space-x-2">
+              <Airplay className="h-4 w-4 text-blue-400" />
+              <span>AirPlay (Apple TV / Safari)</span>
+            </div>
+          </AirPlayButton>
+
           <GoogleCastButton
             data-focusable="true"
             data-control="settings-item"

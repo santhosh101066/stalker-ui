@@ -18,7 +18,7 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = ({
   const imageUrl = item.screenshot_uri
     ? item.screenshot_uri.startsWith('http')
       ? item.screenshot_uri
-      : `${baseUrl}/api/images${item.screenshot_uri}`
+      : `${baseUrl}/api/images${item.screenshot_uri.startsWith('/') ? '' : '/'}${item.screenshot_uri}`
     : null;
 
   return (
@@ -45,6 +45,9 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = ({
             src={imageUrl}
             alt={displayTitle}
             className="h-full w-full object-contain drop-shadow-sm"
+            onError={(e) => {
+              (e.target as HTMLElement).style.display = 'none';
+            }}
           />
         ) : (
           <span className="text-[8px] font-bold tracking-wider text-gray-500 sm:text-[10px]">

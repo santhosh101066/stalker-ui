@@ -61,6 +61,7 @@ export interface EPG_List {
 export interface ChannelGroup {
   id: string;
   title: string;
+  censored?: number;
 }
 
 export type HistoryState = {

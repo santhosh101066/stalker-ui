@@ -82,7 +82,8 @@ export const Header: React.FC<HeaderProps> = React.memo(
     }, []);
 
     return (
-      <header className="animate-in fade-in sticky top-0 z-20 mb-2 border-b border-stalker-light/20 bg-[#0f1f3d]/90 p-2 shadow-lg shadow-black/40 backdrop-blur-xl duration-300 sm:top-4 sm:mb-6 sm:rounded-xl sm:bg-[#0f1f3d]/80 sm:p-4">
+      <>
+        <header className="animate-in fade-in sticky top-0 z-50 mb-2 border-b border-stalker-light/20 bg-[#0f1f3d]/90 p-2 shadow-lg shadow-black/40 backdrop-blur-xl duration-300 sm:top-4 sm:mb-6 sm:rounded-xl sm:bg-[#0f1f3d]/80 sm:p-4">
         <div className="flex w-full flex-col items-center justify-between gap-2 sm:flex-row sm:gap-3">
           {/* Left Block: Navigation Back, Logo, Title */}
           <div className="flex w-full items-center justify-between sm:w-auto">
@@ -313,7 +314,18 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       tabIndex={-1}
                       title="User Profile"
                     >
-                      {user.name ? user.name[0].toUpperCase() : 'U'}
+                      {user.avatarUrl ? (
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.name}
+                          className="h-full w-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        user.name ? user.name[0].toUpperCase() : 'U'
+                      )}
                     </button>
 
                     {dropdownOpen && (
@@ -330,6 +342,18 @@ export const Header: React.FC<HeaderProps> = React.memo(
                           </span>
                         </div>
                         <div className="mt-2 space-y-1">
+                          <button
+                            onClick={() => {
+                              setDropdownOpen(false);
+                              setIsGroupModalOpen(true);
+                            }}
+                            className="duration-250 flex w-full cursor-pointer items-center space-x-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-gray-300 transition-colors hover:bg-white/5 hover:text-white"
+                            data-focusable="true"
+                            tabIndex={-1}
+                          >
+                            <Tv className="h-4 w-4 text-indigo-400" />
+                            <span>Manage TV Groups</span>
+                          </button>
                           {user.role === 'admin' && (
                             <button
                               onClick={() => {
@@ -344,18 +368,6 @@ export const Header: React.FC<HeaderProps> = React.memo(
                               <span>Admin Panel</span>
                             </button>
                           )}
-                          <button
-                            onClick={() => {
-                              setDropdownOpen(false);
-                              setIsGroupModalOpen(true);
-                            }}
-                            className="duration-250 flex w-full cursor-pointer items-center space-x-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-gray-300 transition-colors hover:bg-white/5 hover:text-white"
-                            data-focusable="true"
-                            tabIndex={-1}
-                          >
-                            <Tv className="h-4 w-4 text-indigo-400" />
-                            <span>Manage TV Groups</span>
-                          </button>
                           <button
                             onClick={() => {
                               setDropdownOpen(false);
@@ -413,12 +425,12 @@ export const Header: React.FC<HeaderProps> = React.memo(
             </div>
           )}
         </div>
-        <TvGroupSelectorModal
-          isOpen={isGroupModalOpen}
-          onClose={() => setIsGroupModalOpen(false)}
-          onSaveSuccess={handleGroupsSaveSuccess}
-        />
       </header>
-    );
-  }
-);
+      <TvGroupSelectorModal
+        isOpen={isGroupModalOpen}
+        onClose={() => setIsGroupModalOpen(false)}
+        onSaveSuccess={handleGroupsSaveSuccess}
+      />
+    </>
+  );
+});

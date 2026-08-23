@@ -35,7 +35,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
     if (!item.screenshot_uri) return null;
     return item.screenshot_uri.startsWith('http')
       ? item.screenshot_uri
-      : `${baseUrl}/api/images${item.screenshot_uri}`;
+      : `${baseUrl}/api/images${item.screenshot_uri.startsWith('/') ? '' : '/'}${item.screenshot_uri}`;
   }, [item.screenshot_uri, baseUrl]);
 
   // Determine if this is a TV channel

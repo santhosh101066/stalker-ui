@@ -24,6 +24,10 @@ interface UserRecord {
   role: 'admin' | 'user';
   isActive: boolean;
   createdAt: string;
+  preferences?: {
+    allowAdult?: boolean;
+    [key: string]: any;
+  };
 }
 
 export default function UserManager() {
@@ -42,6 +46,7 @@ export default function UserManager() {
   const [name, setName] = useState('');
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [isActive, setIsActive] = useState(true);
+  const [allowAdult, setAllowAdult] = useState(false);
   const [password, setPassword] = useState('');
 
   // Confirmation Modal
@@ -86,6 +91,7 @@ export default function UserManager() {
         name: name.trim(),
         role,
         isActive,
+        allowAdult,
         password: password.trim() || undefined,
       });
 
@@ -97,6 +103,7 @@ export default function UserManager() {
         setName('');
         setRole('user');
         setIsActive(true);
+        setAllowAdult(false);
         setPassword('');
         fetchUsers();
       }
@@ -111,6 +118,7 @@ export default function UserManager() {
     setName(user.name);
     setRole(user.role);
     setIsActive(user.isActive);
+    setAllowAdult(user.preferences?.allowAdult ?? false);
     setPassword('');
     setShowEditModal(true);
   };
@@ -126,6 +134,7 @@ export default function UserManager() {
           name: name.trim(),
           role,
           isActive,
+          allowAdult,
           password: password.trim() || undefined,
         }
       );
@@ -313,18 +322,25 @@ export default function UserManager() {
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex items-center space-x-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        user.role === 'admin'
-                          ? 'border border-indigo-500/20 bg-indigo-500/10 text-indigo-400'
-                          : 'border border-slate-500/20 bg-slate-500/10 text-slate-400'
-                      }`}
-                    >
-                      {user.role === 'admin' ? (
-                        <Shield className="h-3.5 w-3.5" />
-                      ) : null}
-                      <span>{user.role}</span>
-                    </span>
+                    <div className="flex items-center space-x-2">
+                      <span
+                        className={`inline-flex items-center space-x-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          user.role === 'admin'
+                            ? 'border border-indigo-500/20 bg-indigo-500/10 text-indigo-400'
+                            : 'border border-slate-500/20 bg-slate-500/10 text-slate-400'
+                        }`}
+                      >
+                        {user.role === 'admin' ? (
+                          <Shield className="h-3.5 w-3.5" />
+                        ) : null}
+                        <span>{user.role}</span>
+                      </span>
+                      {user.preferences?.allowAdult && (
+                        <span className="rounded-full border border-pink-500/20 bg-pink-500/10 px-2 py-0.5 text-[10px] font-bold text-pink-400">
+                          18+ Adult
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-6 py-4">
                     <span
@@ -419,7 +435,7 @@ export default function UserManager() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1 text-left">
                   <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
                     Access Role
@@ -429,7 +445,7 @@ export default function UserManager() {
                     onChange={(e) =>
                       setRole(e.target.value as 'admin' | 'user')
                     }
-                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-2 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="user">User</option>
                     <option value="admin">Admin</option>
@@ -443,10 +459,24 @@ export default function UserManager() {
                   <select
                     value={isActive ? 'true' : 'false'}
                     onChange={(e) => setIsActive(e.target.value === 'true')}
-                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-2 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="true">Active</option>
                     <option value="false">Disabled</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1 text-left">
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    18+ Adult
+                  </label>
+                  <select
+                    value={allowAdult ? 'true' : 'false'}
+                    onChange={(e) => setAllowAdult(e.target.value === 'true')}
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-2 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="false">Disabled</option>
+                    <option value="true">Allowed</option>
                   </select>
                 </div>
               </div>
@@ -514,7 +544,7 @@ export default function UserManager() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1 text-left">
                   <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
                     Access Role
@@ -524,7 +554,7 @@ export default function UserManager() {
                     onChange={(e) =>
                       setRole(e.target.value as 'admin' | 'user')
                     }
-                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-2 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="user">User</option>
                     <option value="admin">Admin</option>
@@ -538,10 +568,24 @@ export default function UserManager() {
                   <select
                     value={isActive ? 'true' : 'false'}
                     onChange={(e) => setIsActive(e.target.value === 'true')}
-                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-2 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
                   >
                     <option value="true">Active</option>
                     <option value="false">Disabled</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1 text-left">
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    18+ Adult
+                  </label>
+                  <select
+                    value={allowAdult ? 'true' : 'false'}
+                    onChange={(e) => setAllowAdult(e.target.value === 'true')}
+                    className="w-full rounded-xl border border-gray-800 bg-gray-950 px-2 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="false">Disabled</option>
+                    <option value="true">Allowed</option>
                   </select>
                 </div>
               </div>

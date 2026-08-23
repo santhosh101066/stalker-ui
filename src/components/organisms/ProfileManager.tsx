@@ -22,6 +22,9 @@ type ConfigProfile = {
     tokens: string[];
     playCensored: boolean;
     providerType?: 'stalker' | 'xtream';
+    authType?: 'credentials' | 'mac';
+    signature?: string;
+    serialNumberCut?: string;
     username?: string;
     password?: string;
   };

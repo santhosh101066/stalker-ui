@@ -86,7 +86,7 @@ export const TVControls = React.memo(() => {
     if (!activeChannel?.screenshot_uri) return null;
     return activeChannel.screenshot_uri.startsWith('http')
       ? activeChannel.screenshot_uri
-      : `${baseUrl}/api/images${activeChannel.screenshot_uri}`;
+      : `${baseUrl}/api/images${activeChannel.screenshot_uri.startsWith('/') ? '' : '/'}${activeChannel.screenshot_uri}`;
   }, [activeChannel, baseUrl]);
 
   const currentProgName =

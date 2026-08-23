@@ -87,21 +87,7 @@ export function useMediaLibrary() {
     }
   }, []);
 
-  const fetchVodCategories = useCallback(async (type: 'movie' | 'series') => {
-    setLoadingCategories(true);
-    try {
-      const response =
-        type === 'movie'
-          ? await getMovieCategories()
-          : await getSeriesCategories();
-      const allItem: ChannelGroup = { id: '*', title: 'ALL' };
-      setVodCategories([allItem, ...response.data]);
-    } catch (err) {
-      console.error('Failed to load categories', err);
-    } finally {
-      setLoadingCategories(false);
-    }
-  }, []);
+
 
   const fetchCarousel = useCallback(async () => {
     try {
@@ -316,6 +302,52 @@ export function useMediaLibrary() {
   useEffect(() => {
     fetchProviderKey();
   }, [fetchProviderKey]);
+
+  const fetchVodCategories = useCallback(
+    async (type: 'movie' | 'series') => {
+      setLoadingCategories(true);
+      try {
+        const response =
+          type === 'movie'
+            ? await getMovieCategories()
+            : await getSeriesCategories();
+        const allItem: ChannelGroup = { id: '*', title: 'ALL' };
+        const loadedCategories = [allItem, ...response.data];
+        setVodCategories(loadedCategories);
+
+        // Validate selected category against available categories
+        setContext((prevContext) => {
+          if (
+            prevContext.contentType === type &&
+            prevContext.category &&
+            prevContext.category !== '*'
+          ) {
+            const categoryObj = loadedCategories.find(
+              (cat) => String(cat.id) === String(prevContext.category)
+            );
+            const isCensored = categoryObj && String((categoryObj as any).censored) === '1';
+            if (!categoryObj || isCensored) {
+              const fallbackTitle = type === 'movie' ? 'Movies' : 'Series';
+              const updatedCtx = {
+                ...prevContext,
+                category: '*',
+                parentTitle: fallbackTitle,
+                page: 1,
+              };
+              fetchData(updatedCtx, type);
+              return updatedCtx;
+            }
+          }
+          return prevContext;
+        });
+      } catch (err) {
+        console.error('Failed to load categories', err);
+      } finally {
+        setLoadingCategories(false);
+      }
+    },
+    [fetchData]
+  );
 
   // 1. Initial Load of main content (runs once providerKey is ready)
   useEffect(() => {

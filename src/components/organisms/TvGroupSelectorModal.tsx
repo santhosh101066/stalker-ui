@@ -31,9 +31,9 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
       setLoading(true);
       try {
         const response = await getChannelGroups(true);
-        // Exclude system groups if any (like favorites/recents/all) that are UI-only
+        // Exclude system groups and censored (adult) groups if adult is disabled
         const filtered = (response.data || []).filter(
-          (g) => g.id !== 'all' && g.id !== 'fav' && g.id !== 'recent'
+          (g) => g.id !== 'all' && g.id !== 'fav' && g.id !== 'recent' && g.censored != 1
         );
         setAllGroups(filtered);
         

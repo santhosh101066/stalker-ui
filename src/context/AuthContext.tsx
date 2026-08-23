@@ -17,6 +17,7 @@ export interface User {
   email: string;
   name: string;
   role: 'admin' | 'user';
+  avatarUrl?: string;
 
   preferences: {
     preferredContentType?: 'movie' | 'series' | 'tv';

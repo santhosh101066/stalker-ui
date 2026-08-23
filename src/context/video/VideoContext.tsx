@@ -233,8 +233,9 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       '.mpeg',
     ].some((ext) => rawStreamUrl?.toLowerCase().split('?')[0].endsWith(ext));
 
+    setSubtitles([]);
+
     if (!isProgressive) {
-      setSubtitles([]);
       return;
     }
 
@@ -656,49 +657,48 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       console.log('[VideoPlayer] handleError details:', { error, event });
 
       let is404 = false;
-      if (
-        error?.code === 4 ||
-        error?.message?.includes('404') ||
-        String(error)?.includes('404')
-      ) {
+      let is403 = false;
+      const errStr = String(error?.message || error || '');
+      if (error?.code === 4 || errStr.includes('404')) {
         is404 = true;
+      } else if (errStr.includes('403')) {
+        is403 = true;
       }
 
       // Check stream URL status directly if we suspect a network/resource error
-      if (!is404 && streamUrl && contentType === 'tv') {
+      if (!is404 && !is403 && streamUrl) {
         try {
-          // Perform a fast HEAD request to check URL status
           const response = await fetch(streamUrl, { method: 'HEAD' });
-          if (response.status === 404) {
-            is404 = true;
-          }
+          if (response.status === 404) is404 = true;
+          if (response.status === 403) is403 = true;
         } catch {
-          // Try with GET and a short timeout
           try {
             const response = await fetch(streamUrl, {
               signal: AbortSignal.timeout(2000),
             });
-            if (response.status === 404) {
-              is404 = true;
-            }
+            if (response.status === 404) is404 = true;
+            if (response.status === 403) is403 = true;
           } catch (err) {
-            console.error('[VideoPlayer] Fetch check for 404 failed:', err);
+            console.error('[VideoPlayer] Fetch status check failed:', err);
           }
         }
       }
 
-      if (is404) {
-        if (contentType === 'tv') {
-          console.log(
-            '[VideoPlayer] 404 status confirmed. Showing error overlay.'
-          );
-          setStreamError('Channel is not available 404 status');
-          setIsRecovering(false);
-          return;
-        }
+      if (is403) {
+        console.log('[VideoPlayer] 403 status confirmed. Stream token expired or access forbidden.');
+        setStreamError('Access Denied (403): The stream token or link has expired or access is restricted by the provider.');
+        setIsRecovering(false);
+        return;
       }
 
-      if (error?.code === 4 || error?.message?.includes('500')) {
+      if (is404) {
+        console.log('[VideoPlayer] 404 status confirmed. Showing error overlay.');
+        setStreamError('Signal Not Found (404): The requested content is unavailable on the upstream server.');
+        setIsRecovering(false);
+        return;
+      }
+
+      if (error?.code === 4 || errStr.includes('500')) {
         toast.error('Stream error. Please try another source.');
         return;
       }

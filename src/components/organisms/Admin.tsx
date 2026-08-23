@@ -31,6 +31,21 @@ import { useSocket } from '@/context/useSocket';
 import { useAuth } from '@/context/AuthContext';
 import UserManager from '@/components/organisms/UserManager';
 
+export const STB_MODELS = [
+  'MAG270',
+  'MAG250',
+  'MAG254',
+  'MAG256',
+  'MAG322',
+  'MAG324',
+  'MAG420',
+  'MAG424',
+  'MAG520',
+  'MAG524',
+  'AuraHD',
+  'WR320',
+];
+
 type Config = {
   hostname: string;
   port: string;
@@ -39,12 +54,15 @@ type Config = {
   deviceId1: string;
   deviceId2: string;
   serialNumber: string;
+  serialNumberCut?: string;
+  signature?: string;
   stbType: string;
   groups: string[];
   proxy: boolean;
   tokens: string[];
   playCensored: boolean;
   providerType: 'stalker' | 'xtream';
+  authType?: 'credentials' | 'mac';
   username?: string;
   password?: string;
 };
@@ -676,6 +694,67 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                       </div>
                     ) : (
                       <div className="space-y-4">
+                        {/* Auth Mode Toggle */}
+                        <div>
+                          <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                            Authentication Type
+                          </label>
+                          <div className="mt-2 flex gap-4">
+                            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-300">
+                              <input
+                                type="radio"
+                                name="authType"
+                                value="mac"
+                                checked={(config.authType || 'mac') === 'mac'}
+                                onChange={() => handleInputChange({ target: { name: 'authType', value: 'mac' } } as any)}
+                                className="h-4 w-4 text-blue-600"
+                              />
+                              MAC Only (Standard)
+                            </label>
+                            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-300">
+                              <input
+                                type="radio"
+                                name="authType"
+                                value="credentials"
+                                checked={config.authType === 'credentials'}
+                                onChange={() => handleInputChange({ target: { name: 'authType', value: 'credentials' } } as any)}
+                                className="h-4 w-4 text-blue-600"
+                              />
+                              Username & Password + Device Credentials
+                            </label>
+                          </div>
+                        </div>
+
+                        {config.authType === 'credentials' && (
+                          <div className="grid grid-cols-2 gap-4 rounded-xl border border-blue-900/40 bg-blue-950/20 p-4">
+                            <div>
+                              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-400">
+                                Username / Login
+                              </label>
+                              <input
+                                name="username"
+                                value={config.username || ''}
+                                onChange={handleInputChange}
+                                placeholder="Username"
+                                className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-2.5 text-sm outline-none transition-all focus:border-blue-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-400">
+                                Password
+                              </label>
+                              <input
+                                name="password"
+                                type="text"
+                                value={config.password || ''}
+                                onChange={handleInputChange}
+                                placeholder="Password"
+                                className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-2.5 text-sm outline-none transition-all focus:border-blue-500"
+                              />
+                            </div>
+                          </div>
+                        )}
+
                         <div>
                           <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
                             MAC Address
@@ -688,18 +767,24 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                             className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 font-mono text-sm outline-none transition-all focus:border-blue-500"
                           />
                         </div>
+
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
                               STB Model
                             </label>
-                            <input
+                            <select
                               name="stbType"
-                              value={config.stbType}
-                              onChange={handleInputChange}
-                              placeholder="MAG250"
-                              className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm outline-none transition-all focus:border-blue-500"
-                            />
+                              value={config.stbType || 'MAG250'}
+                              onChange={handleInputChange as any}
+                              className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none transition-all focus:border-blue-500"
+                            >
+                              {STB_MODELS.map((model) => (
+                                <option key={model} value={model}>
+                                  {model}
+                                </option>
+                              ))}
+                            </select>
                           </div>
                           <div>
                             <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
@@ -713,6 +798,34 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                             />
                           </div>
                         </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                              Serial Number (Cut / Short)
+                            </label>
+                            <input
+                              name="serialNumberCut"
+                              value={config.serialNumberCut || ''}
+                              onChange={handleInputChange}
+                              placeholder="e.g. FC3306C53B0BD"
+                              className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-xs outline-none transition-all focus:border-blue-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                              Signature
+                            </label>
+                            <input
+                              name="signature"
+                              value={config.signature || ''}
+                              onChange={handleInputChange}
+                              placeholder="Signature token"
+                              className="mt-1 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-xs outline-none transition-all focus:border-blue-500"
+                            />
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <label className="ml-1 text-[10px] font-black uppercase tracking-widest text-gray-500">
