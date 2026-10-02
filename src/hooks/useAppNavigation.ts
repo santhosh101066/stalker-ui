@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
-import { getMedia, getMovieUrl, getUserProgress } from '@/services/services';
+import { getMedia, getSeries, getMovieUrl, getUserProgress } from '@/services/services';
 import { BASE_URL, URL_PATHS } from '@/services/api';
 import type { MediaItem, ContextType } from '@/types';
 import { isTizenDevice } from '@/utils/helpers';
@@ -32,9 +32,9 @@ async function resolveStreamUrl(
 
   const urlParams: Record<string, any> = { id: item.id };
 
-  // if (item.cmd) {
-  //   urlParams.cmd = item.cmd;
-  // }
+  if (item.cmd) {
+    urlParams.cmd = item.cmd;
+  }
 
   if (seriesNumber !== undefined) {
     urlParams.series = seriesNumber;
@@ -46,9 +46,6 @@ async function resolveStreamUrl(
   return { raw, proxied: buildProxiedUrl(raw) };
 }
 
-function getResumeTime(): number | undefined {
-  return undefined;
-}
 
 export function useAppNavigation(
   context: ContextType,
@@ -68,13 +65,17 @@ export function useAppNavigation(
   setTotalItemsCount: React.Dispatch<React.SetStateAction<number>>,
   isRestoringFromHistory: React.MutableRefObject<boolean>,
   onOpenDetail?: (item: MediaItem) => void,
-  onExitPlayer?: () => void
+  onExitPlayer?: () => void,
+  externalStreamUrl?: string | null,
+  setExternalStreamUrl?: React.Dispatch<React.SetStateAction<string | null>>
 ) {
   const { user, updatePreferences } = useAuth();
   const isTizen = isTizenDevice();
 
   const [history, setHistory] = useState<NavFrame[]>([]);
-  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [internalStreamUrl, setInternalStreamUrl] = useState<string | null>(null);
+  const streamUrl = externalStreamUrl !== undefined ? externalStreamUrl : internalStreamUrl;
+  const setStreamUrl = setExternalStreamUrl || setInternalStreamUrl;
   const [rawStreamUrl, setRawStreamUrl] = useState<string | null>(null);
   const [currentItem, setCurrentItem] = useState<MediaItem | null>(null);
   const [currentSeriesItem, setCurrentSeriesItem] = useState<MediaItem | null>(
@@ -111,20 +112,274 @@ export function useAppNavigation(
     []
   );
 
+  const startPlayback = useCallback(
+    async (
+      item: MediaItem,
+      startTime?: number,
+      endTime?: number,
+      resumeTime?: number
+    ) => {
+      if (contentType === 'tv' || item.tv_genre_id) {
+        if (!item.cmd) {
+          toast.error('Channel has no command to play.');
+          return;
+        }
+        const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
+        let channelUrl = item.cmd;
+        if (startTime && endTime) {
+          channelUrl = `${baseUrl}/live.m3u8?cmd=${encodeURIComponent(item.cmd)}&id=${item.id}&start_time=${startTime}&end_time=${endTime}`;
+        } else if (channelUrl.startsWith('/')) {
+          channelUrl = `${baseUrl}${channelUrl}`;
+        }
+
+        updatePreferences({
+          lastSelectedCategory: {
+            ...(user?.preferences?.lastSelectedCategory || {}),
+            lastPlayedTvChannelId: item.id.toString(),
+          },
+        });
+        addToRecentChannels(item);
+        openPlayer(
+          item,
+          channelUrl,
+          item.isPortal || (startTime && endTime)
+            ? channelUrl
+            : buildProxiedUrl(channelUrl)
+        );
+        return;
+      }
+
+      setIsResolving(true);
+      try {
+        let resolvedResumeTime = resumeTime;
+        if (resolvedResumeTime === undefined) {
+          try {
+            const records = await getUserProgress();
+            const targetId = String(item.id);
+            const record = records.find(
+              (r) =>
+                r.mediaId === targetId ||
+                (item.series_id && r.mediaId === String(item.series_id)) ||
+                ((item as any).playbackFileId &&
+                  r.mediaId === String((item as any).playbackFileId)) ||
+                (r.meta &&
+                  (r.meta.id === targetId ||
+                    r.meta.itemId === targetId ||
+                    ((item as any).playbackFileId &&
+                      (r.meta.id === String((item as any).playbackFileId) ||
+                        r.meta.playbackFileId ===
+                          String((item as any).playbackFileId)))))
+            );
+            if (record?.meta?.currentTime && record.meta.currentTime > 2) {
+              resolvedResumeTime = record.meta.currentTime;
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+
+        const isEpisode =
+          item.is_episode == 1 ||
+          item.is_episode === true ||
+          item.series_number !== undefined ||
+          (item as any).season_id !== undefined ||
+          (item as any).series_id !== undefined ||
+          currentSeriesItem !== null;
+
+        if (isEpisode) {
+          try {
+            const effectiveMovieId =
+              (item as any).series_id ||
+              (item as any).movie_id ||
+              currentSeriesItem?.id ||
+              context.movieId;
+            const effectiveSeasonId =
+              (item as any).season_id || context.seasonId || 1;
+            const effectiveEpisodeId =
+              (item as any)._episodeCardId ||
+              (item as any).episode_id ||
+              item.id;
+
+            if (item.cmd) {
+              try {
+                const { raw, proxied } = await resolveStreamUrl(
+                  item,
+                  isPortal,
+                  item.series_number
+                );
+                const enrichedItem: any = {
+                  ...item,
+                  _episodeCardId: effectiveEpisodeId,
+                  series_number: item.series_number,
+                  series_id: effectiveMovieId,
+                  season_id: effectiveSeasonId,
+                  is_episode: 1,
+                  title: item.title || item.name,
+                  name: item.name || item.title,
+                };
+                openPlayer(
+                  enrichedItem as any,
+                  raw,
+                  proxied,
+                  resolvedResumeTime
+                );
+                return;
+              } catch (directErr) {
+                console.warn(
+                  'Direct resolveStreamUrl failed for episode, trying getMedia:',
+                  directErr
+                );
+              }
+            }
+
+            const effectiveContentType =
+              (item as any).contentType === 'movies' ||
+              (item as any).contentType === 'movie' ||
+              contentType === 'movie'
+                ? 'movie'
+                : 'series';
+            const fetchEpisodes =
+              effectiveContentType === 'movie' ? getMedia : getSeries;
+
+            const res = await fetchEpisodes({
+              movieId: effectiveMovieId,
+              seasonId: effectiveSeasonId,
+              episodeId: effectiveEpisodeId,
+              category: '*',
+            });
+            const episodeFiles = res.data;
+
+            if (!episodeFiles?.length)
+              throw new Error('No episode files returned.');
+
+            const episodeFile = episodeFiles[0];
+            const enrichedItem: any = {
+              ...episodeFile,
+              _episodeCardId: effectiveEpisodeId,
+              series_number: item.series_number ?? episodeFile.series_number,
+              series_id: effectiveMovieId,
+              season_id: effectiveSeasonId,
+              is_episode: 1,
+              title:
+                episodeFile.title ||
+                episodeFile.name ||
+                item.title ||
+                item.name,
+              name:
+                episodeFile.name ||
+                episodeFile.title ||
+                item.name ||
+                item.title,
+            };
+
+            const { raw, proxied } = await resolveStreamUrl(
+              episodeFile,
+              isPortal,
+              enrichedItem.series_number
+            );
+
+            openPlayer(enrichedItem as any, raw, proxied, resolvedResumeTime);
+          } catch (err) {
+            console.error(err);
+            toast.error('Could not fetch stream URL.');
+          }
+          return;
+        }
+
+        const isInsideMovieCategory =
+          contentType === 'movie' && context.category !== null;
+
+        if (isInsideMovieCategory || item.is_playable_movie) {
+          try {
+            // Standalone movie: directly resolve stream URL with item and its cmd
+            try {
+              const { raw, proxied } = await resolveStreamUrl(item, isPortal);
+              openPlayer(item as any, raw, proxied, resolvedResumeTime);
+              return;
+            } catch (directErr) {
+              console.warn(
+                'Direct stream resolution failed, attempting getMedia fallback:',
+                directErr
+              );
+              // Fallback for providers that require querying child movie files
+              const res = await getMedia({
+                movieId: item.id,
+                category: context.category || '*',
+              });
+              if (!res.data?.length)
+                throw directErr || new Error('No movie files returned.');
+
+              const movieFile = res.data[0];
+              // eslint-disable-next-line @typescript-eslint/no-unused-vars
+              const { id, cmd, ...filteredItem } = item;
+              const finalMovieItem = { ...movieFile, ...filteredItem };
+
+              const { raw, proxied } = await resolveStreamUrl(
+                movieFile,
+                isPortal
+              );
+              openPlayer(finalMovieItem, raw, proxied, resolvedResumeTime);
+            }
+          } catch (err) {
+            console.error(err);
+            toast.error('Could not fetch stream details.');
+          }
+          return;
+        }
+      } catch (err) {
+        console.error('Failed to start playback:', err);
+      } finally {
+        setIsResolving(false);
+      }
+    },
+    [
+      contentType,
+      isPortal,
+      addToRecentChannels,
+      openPlayer,
+      context,
+      updatePreferences,
+      user?.preferences?.lastSelectedCategory,
+      currentSeriesItem,
+    ]
+  );
+
   const playContinueWatching = useCallback(
     async (item: MediaItem, displayTitle: string) => {
       setIsResolving(true);
       try {
         let savedResumeTime: number | undefined;
+        let savedCmd = item.cmd;
+        let savedSeriesNumber = item.series_number;
+
         try {
           const records = await getUserProgress();
-          const record = records.find((r) => r.mediaId === item.id);
+          const record = records.find(
+            (r) =>
+              r.mediaId === item.id ||
+              (item.series_id && r.mediaId === item.series_id) ||
+              ((item as any).playbackFileId &&
+                r.mediaId === (item as any).playbackFileId) ||
+              (r.meta &&
+                (r.meta.id === item.id ||
+                  r.meta.itemId === item.id ||
+                  ((item as any).playbackFileId &&
+                    (r.meta.id === (item as any).playbackFileId ||
+                      r.meta.playbackFileId ===
+                        (item as any).playbackFileId))))
+          );
           if (record && record.meta) {
             const entry = record.meta;
             if (entry.currentTime && entry.currentTime > 2)
               savedResumeTime = entry.currentTime;
             if (entry.playbackFileId)
               (item as any).playbackFileId = entry.playbackFileId;
+            if (!savedCmd && entry.cmd) savedCmd = entry.cmd;
+            if (
+              savedSeriesNumber === undefined &&
+              entry.series_number !== undefined
+            )
+              savedSeriesNumber = entry.series_number;
           }
         } catch {
           /* ignore */
@@ -160,24 +415,24 @@ export function useAppNavigation(
 
           setCurrentSeriesItem(seriesObj);
 
-          const homeState: NavFrame = {
-            context,
-            items,
-            focusedIndex,
-            currentSeriesItem: null,
-            totalItemsCount,
-          };
           const cwCategory = item.category_id
             ? String(item.category_id)
             : (item as any).cw_category_id
               ? String((item as any).cw_category_id)
               : '*';
+          const targetContentType: 'movie' | 'series' =
+            (item as any).contentType === 'movies' ||
+            (item as any).contentType === 'movie' ||
+            (contentType === 'movie' && !(item as any).series_id)
+              ? 'movie'
+              : 'series';
+
           const seasonContext: ContextType = {
             ...initialContext,
             category: cwCategory,
             movieId: mainSeriesId,
             parentTitle: displayTitle,
-            contentType: 'series',
+            contentType: targetContentType,
           };
           const seasonState: NavFrame = {
             context: seasonContext,
@@ -185,6 +440,14 @@ export function useAppNavigation(
             focusedIndex: null,
             currentSeriesItem: seriesObj,
             totalItemsCount: 0,
+          };
+
+          const homeState: NavFrame = {
+            context,
+            items,
+            focusedIndex,
+            currentSeriesItem: null,
+            totalItemsCount,
           };
 
           // Push window history states manually to match the two React history frame additions
@@ -200,172 +463,32 @@ export function useAppNavigation(
             movieId: mainSeriesId,
             seasonId: activeSeasonId,
             parentTitle: displayTitle,
-            contentType: 'series',
+            contentType: targetContentType,
           };
-          fetchData(episodeContext, 'series');
+          fetchData(episodeContext, targetContentType);
         }
 
-        setCurrentItem({
+        const playbackItem: MediaItem = {
           ...item,
+          id: playbackId,
+          cmd: savedCmd,
+          series_number: savedSeriesNumber,
+          series_id: isEpisodeCWT ? mainSeriesId : undefined,
+          season_id: isEpisodeCWT ? activeSeasonId : undefined,
+          is_episode: isEpisodeCWT ? 1 : item.is_episode,
           title: item.title || item.name,
           name: item.name || item.title,
-        } as MediaItem);
+        };
 
-        const urlParams: Record<string, any> = { id: playbackId };
-        if (item.series_number !== undefined) {
-          urlParams.series = item.series_number;
-        } else if (isEpisodeCWT) {
-          urlParams.series = 1;
-        }
-        // if (item.cmd) {
-        //   urlParams.cmd = item.cmd;
-        // }
-
-        const linkData = (await getMovieUrl(urlParams)) as Record<string, any>;
-        const freshCmd = linkData?.js?.cmd || linkData?.cmd;
-        if (typeof freshCmd !== 'string')
-          throw new Error('Fresh stream URL not found.');
-
-        setRawStreamUrl(freshCmd);
-        setStreamUrl(buildProxiedUrl(freshCmd));
-        setResumePlaybackState(
-          savedResumeTime ? { currentTime: savedResumeTime } : undefined
-        );
+        // Align launching with exact same flow/handler as details launch
+        await startPlayback(playbackItem, undefined, undefined, savedResumeTime);
       } catch (err) {
         console.error('Failed in playContinueWatching:', err);
       } finally {
         setIsResolving(false);
       }
     },
-    [context, fetchData, focusedIndex, items, totalItemsCount]
-  );
-
-  const startPlayback = useCallback(
-    async (item: MediaItem, startTime?: number, endTime?: number) => {
-      if (contentType === 'tv') {
-        if (!item.cmd) {
-          toast.error('Channel has no command to play.');
-          return;
-        }
-        const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
-        let channelUrl = item.cmd;
-        if (startTime && endTime) {
-          channelUrl = `${baseUrl}/live.m3u8?cmd=${encodeURIComponent(item.cmd)}&id=${item.id}&start_time=${startTime}&end_time=${endTime}`;
-        } else if (channelUrl.startsWith('/')) {
-          channelUrl = `${baseUrl}${channelUrl}`;
-        }
-
-        updatePreferences({
-          lastSelectedCategory: {
-            ...(user?.preferences?.lastSelectedCategory || {}),
-            lastPlayedTvChannelId: item.id.toString(),
-          },
-        });
-        addToRecentChannels(item);
-        openPlayer(
-          item,
-          channelUrl,
-          item.isPortal || (startTime && endTime)
-            ? channelUrl
-            : buildProxiedUrl(channelUrl)
-        );
-        return;
-      }
-
-      setIsResolving(true);
-      try {
-        if (item.is_episode) {
-          try {
-            if (!isPortal && item.cmd) {
-              const { raw, proxied } = await resolveStreamUrl(
-                item,
-                isPortal,
-                item.series_number
-              );
-              openPlayer(item as any, raw, proxied, getResumeTime());
-              return;
-            }
-
-            const res = await getMedia({
-              movieId: context.movieId,
-              seasonId: context.seasonId,
-              episodeId: item.id,
-              category: '*',
-            });
-            const episodeFiles = res.data;
-
-            if (!episodeFiles?.length)
-              throw new Error('No episode files returned.');
-
-            const episodeFile = episodeFiles[0];
-            const enrichedItem = {
-              ...episodeFile,
-              _episodeCardId: item.id,
-              series_number: item.series_number,
-            };
-
-            const { raw, proxied } = await resolveStreamUrl(
-              episodeFile,
-              isPortal,
-              item.series_number
-            );
-
-            openPlayer(enrichedItem as any, raw, proxied, getResumeTime());
-          } catch (err) {
-            console.error(err);
-            toast.error('Could not fetch stream URL.');
-          }
-          return;
-        }
-
-        const isInsideMovieCategory =
-          contentType === 'movie' && context.category !== null;
-
-        if (isInsideMovieCategory || item.is_playable_movie) {
-          try {
-            if (!isPortal && item.cmd) {
-              const { raw, proxied } = await resolveStreamUrl(item, isPortal);
-              openPlayer(item as any, raw, proxied, getResumeTime());
-              return;
-            }
-
-            const res = await getMedia({
-              movieId: item.id,
-              category: context.category || '*',
-            });
-            if (!res.data?.length) throw new Error('No movie files returned.');
-
-            const movieFile = res.data[0];
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { id, cmd, ...filteredItem } = item;
-            const finalMovieItem = { ...movieFile, ...filteredItem };
-
-            const { raw, proxied } = await resolveStreamUrl(
-              movieFile,
-              isPortal
-            );
-            openPlayer(finalMovieItem, raw, proxied, getResumeTime());
-          } catch (err) {
-            console.error(err);
-            toast.error('Could not fetch stream details.');
-          }
-          return;
-        }
-      } catch (err) {
-        console.error('Failed to start playback:', err);
-      } finally {
-        setIsResolving(false);
-      }
-    },
-    [
-      contentType,
-      isPortal,
-      addToRecentChannels,
-      openPlayer,
-      context,
-      updatePreferences,
-      user?.preferences?.lastSelectedCategory,
-    ]
+    [context, fetchData, focusedIndex, items, totalItemsCount, startPlayback]
   );
 
   const handleItemClick = useCallback(

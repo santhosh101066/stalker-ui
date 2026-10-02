@@ -283,3 +283,40 @@ export const clearUserProgress = async (): Promise<{ success: boolean }> => {
   const response = await api.post<{ success: boolean }>('/user/clear-history');
   return response.data;
 };
+
+export interface ReportErrorPayload {
+  errorTitle?: string;
+  errorMessage?: string;
+  userComments?: string;
+  mediaInfo?: {
+    title?: string;
+    type?: string;
+    id?: string | number;
+    streamUrl?: string;
+    category?: string;
+    provider?: string;
+  };
+  deviceInfo?: {
+    userAgent?: string;
+    platform?: string;
+    isTizen?: boolean;
+    appUrl?: string;
+  };
+}
+
+export const reportErrorToAdmin = async (
+  payload: ReportErrorPayload
+): Promise<{ success: boolean; message?: string }> => {
+  const response = await api.post<{ success: boolean; message?: string }>(
+    '/user/report-error',
+    payload
+  );
+  return response.data;
+};
+
+export const clearServerCache = async (): Promise<{ success: boolean; message?: string }> => {
+  const response = await api.post<{ success: boolean; message?: string }>(
+    '/clear-cache'
+  );
+  return response.data;
+};

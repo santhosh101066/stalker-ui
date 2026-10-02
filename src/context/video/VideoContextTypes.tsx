@@ -91,6 +91,9 @@ export interface VideoContextType {
   setIsSettingsMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setUseProxy: (v: boolean) => void;
   handleSkipButtonClick: (seconds: number, isLeftRight?: boolean) => void;
+  setStreamError: (err: string | null) => void;
+  dismissStreamError: () => void;
+  retryPlayback: () => void;
 
   // --- Vidstack Native Event Handlers ---
   handleCanPlay: () => void;

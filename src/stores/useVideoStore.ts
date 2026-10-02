@@ -78,6 +78,10 @@ export interface VideoState {
   setCopied: (v: boolean) => void;
   setSeekOverlay: (overlay: SeekOverlayData | null) => void;
 
+  setStreamError: (streamError: string | null) => void;
+  dismissStreamError: () => void;
+  retryPlayback: () => void;
+
   // App handlers passed from provider
   onBack: () => void;
   toggleFavorite: (channel: any) => void;
@@ -161,6 +165,9 @@ export const useVideoStore = create<VideoState>((set) => ({
   setUseProxy: (useProxy) => set({ useProxy }),
   setCopied: (copied) => set({ copied }),
   setSeekOverlay: (seekOverlay) => set({ seekOverlay }),
+  setStreamError: (streamError) => set({ streamError }),
+  dismissStreamError: () => set({ streamError: null }),
+  retryPlayback: noop,
 
   onBack: noop,
   toggleFavorite: noop,

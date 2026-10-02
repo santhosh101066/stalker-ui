@@ -49,6 +49,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     isDestructive: false,
   });
 
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const isVideoPlaying = !!streamUrl;
+
   const {
     context,
     items,
@@ -84,11 +87,10 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     progressRecords,
     providerKey,
     setCwRefreshKey,
-  } = useMediaLibrary();
+  } = useMediaLibrary(isVideoPlaying);
 
   const {
     history,
-    streamUrl,
     rawStreamUrl,
     currentItem,
     currentSeriesItem,
@@ -122,7 +124,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     setDetailItem,
     useCallback(() => {
       setCwRefreshKey((prev) => prev + 1);
-    }, [setCwRefreshKey])
+    }, [setCwRefreshKey]),
+    streamUrl,
+    setStreamUrl
   );
 
   const onClearWatched = useCallback(
@@ -352,44 +356,75 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   return (
     <>
       {streamUrl ? (
-        <VideoPlayer
-          streamUrl={streamUrl}
-          rawStreamUrl={rawStreamUrl}
-          onBack={closePlayer}
-          itemId={currentItem?.id || null}
-          seasonId={context.seasonId}
-          categoryId={context.category}
-          context={context}
-          contentType={contentType}
-          mediaId={
-            (contentType === 'movie'
-              ? currentItem?.id ?? context.movieId
-              : context.movieId ?? currentItem?.id) ?? null
-          }
-          item={currentItem}
-          seriesItem={currentSeriesItem}
-          channels={contentType === 'tv' ? items : undefined}
-          episodes={
-            currentItem?.is_episode || currentItem?.series_number !== undefined
-              ? items
-              : undefined
-          }
-          channelInfo={contentType === 'tv' ? currentItem : null}
-          previewChannelInfo={contentType === 'tv' ? previewChannel : null}
-          onNextChannel={handleNextChannel}
-          onPrevChannel={handlePrevChannel}
-          onChannelSelect={handleItemClick}
-          onEpisodeSelect={startPlayback}
-          onLoadMoreEpisodes={async () => handlePageChange(1)}
-          epgData={epgData}
-          channelGroups={channelGroups}
-          favorites={favorites}
-          recentChannels={recentChannels}
-          toggleFavorite={toggleFavorite}
-          initialPlaybackState={
-            resumePlaybackState || pendingPlaybackState || undefined
-          }
-        />
+        (() => {
+          const isSeriesPlayback = Boolean(
+            currentItem?.is_episode ||
+            currentItem?.series_number !== undefined ||
+            (currentItem as any)?.season_id !== undefined ||
+            (currentItem as any)?.series_id !== undefined ||
+            currentSeriesItem !== null ||
+            contentType === 'series'
+          );
+          const effectiveContentType =
+            contentType === 'tv'
+              ? 'tv'
+              : contentType === 'movie'
+                ? 'movie'
+                : isSeriesPlayback
+                  ? 'series'
+                  : contentType;
+          const effectiveSeasonId = isSeriesPlayback
+            ? (currentItem?.season_id ??
+              (currentSeriesItem as any)?.season_id ??
+              context.seasonId ??
+              1)
+            : context.seasonId;
+          const effectiveMediaId = isSeriesPlayback
+            ? ((currentItem?.series_id ??
+                currentSeriesItem?.id ??
+                context.movieId ??
+                currentItem?.id) ?? null)
+            : (contentType === 'movie'
+                ? currentItem?.id ?? context.movieId
+                : context.movieId ?? currentItem?.id) ?? null;
+
+          return (
+            <VideoPlayer
+              streamUrl={streamUrl}
+              rawStreamUrl={rawStreamUrl}
+              onBack={closePlayer}
+              itemId={currentItem?.id || null}
+              seasonId={effectiveSeasonId}
+              categoryId={context.category}
+              context={context}
+              contentType={effectiveContentType}
+              mediaId={effectiveMediaId}
+              item={currentItem}
+              seriesItem={currentSeriesItem}
+              channels={contentType === 'tv' ? items : undefined}
+              episodes={
+                isSeriesPlayback || currentItem?.is_episode || currentItem?.series_number !== undefined
+                  ? items
+                  : undefined
+              }
+              channelInfo={contentType === 'tv' ? currentItem : null}
+              previewChannelInfo={contentType === 'tv' ? previewChannel : null}
+              onNextChannel={handleNextChannel}
+              onPrevChannel={handlePrevChannel}
+              onChannelSelect={handleItemClick}
+              onEpisodeSelect={startPlayback}
+              onLoadMoreEpisodes={async () => handlePageChange(1)}
+              epgData={epgData}
+              channelGroups={channelGroups}
+              favorites={favorites}
+              recentChannels={recentChannels}
+              toggleFavorite={toggleFavorite}
+              initialPlaybackState={
+                resumePlaybackState || pendingPlaybackState || undefined
+              }
+            />
+          );
+        })()
       ) : (
         <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 font-sans text-gray-200">
           <div className="container mx-auto p-0 pb-4 sm:p-6">

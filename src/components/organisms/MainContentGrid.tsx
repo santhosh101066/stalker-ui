@@ -192,15 +192,28 @@ const MainContentGrid = React.memo(
                     />
                   ) : isEpisodeList ? (
                     (() => {
-                      const record = progressRecords.find(
-                        (r) => String(r.mediaId) === String(item.id)
-                      );
+                      const epId = String(item.id).replace('ep_', '');
+                      const record = progressRecords.find((r) => {
+                        const meta = r.meta as Record<string, unknown> | undefined;
+                        const rId = String(r.mediaId).replace('ep_', '');
+                        const mId = meta?.id ? String(meta.id).replace('ep_', '') : undefined;
+                        const epCardId = meta?._episodeCardId ? String(meta._episodeCardId).replace('ep_', '') : undefined;
+                        const pbId = meta?.playbackFileId ? String(meta.playbackFileId) : undefined;
+                        const sameEpNum = item.series_number !== undefined && meta?.series_number === item.series_number;
+                        return rId === epId || mId === epId || epCardId === epId || pbId === epId || sameEpNum;
+                      });
+                      const isCompleted = record?.completed;
+                      const progressPercent = record?.meta?.progressPercent;
+                      const isWatching = !!record && !isCompleted;
+
                       return (
                         <EpisodeCard
                           key={`${item.id}-${index}`}
                           item={item}
                           onClick={handleItemClick}
-                          isCompleted={record?.completed}
+                          isCompleted={isCompleted}
+                          progressPercent={progressPercent}
+                          isWatching={isWatching}
                         />
                       );
                     })()

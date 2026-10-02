@@ -17,7 +17,8 @@ interface EpisodeOverlayProps {
   episodes: MediaItem[];
   onEpisodeSelect: (item: MediaItem) => void;
   onBack: () => void;
-  currentItemId: string | null | undefined;
+  currentItem?: MediaItem | null;
+  currentItemId?: string | null | undefined;
   showCloseButton?: boolean;
 }
 
@@ -27,43 +28,70 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
       episodes,
       onEpisodeSelect,
       onBack,
+      currentItem,
       currentItemId,
       showCloseButton = true,
     },
     ref
   ) => {
-    const matchEpisodeId = (
-      id1: string | number | null | undefined,
-      id2: string | number | null | undefined
-    ) => {
-      if (
-        id1 === undefined ||
-        id1 === null ||
-        id2 === undefined ||
-        id2 === null
-      )
-        return false;
-      const s1 = String(id1).replace('ep_', '');
-      const s2 = String(id2).replace('ep_', '');
-      return s1 === s2;
-    };
+    const isMatchingEpisode = useCallback(
+      (ep: MediaItem) => {
+        if (!ep) return false;
+        const cur = currentItem;
+        const targetId = currentItemId ? String(currentItemId).replace('ep_', '') : undefined;
+        const epId = ep.id ? String(ep.id).replace('ep_', '') : undefined;
+        const epCardId = (ep as any)._episodeCardId ? String((ep as any)._episodeCardId).replace('ep_', '') : undefined;
+        const epPlaybackId = (ep as any).playbackFileId ? String((ep as any).playbackFileId) : undefined;
 
-    const initialIndex = episodes.findIndex((ep) =>
-      matchEpisodeId(ep.id, currentItemId)
+        // 1. Direct ID / Card ID / Playback ID matches against targetId
+        if (targetId) {
+          if (epId === targetId || epCardId === targetId || epPlaybackId === targetId) {
+            return true;
+          }
+        }
+
+        // 2. Direct comparison against active playing item (from continue watching or details)
+        if (cur) {
+          const curId = cur.id ? String(cur.id).replace('ep_', '') : undefined;
+          const curCardId = (cur as any)._episodeCardId ? String((cur as any)._episodeCardId).replace('ep_', '') : undefined;
+          const curPlaybackId = (cur as any).playbackFileId ? String((cur as any).playbackFileId) : undefined;
+
+          if (epId && (epId === curId || epId === curCardId || epId === curPlaybackId)) return true;
+          if (epCardId && (epCardId === curId || epCardId === curCardId || epCardId === curPlaybackId)) return true;
+          if (epPlaybackId && (epPlaybackId === curId || epPlaybackId === curCardId || epPlaybackId === curPlaybackId)) return true;
+
+          // 3. Match series episode number (e.g. Episode 3 vs Episode 3 in active season)
+          if (
+            ep.series_number !== undefined &&
+            cur.series_number !== undefined &&
+            Number(ep.series_number) === Number(cur.series_number)
+          ) {
+            return true;
+          }
+
+          // 4. Match cmd string if both exist
+          if (ep.cmd && cur.cmd && ep.cmd === cur.cmd) {
+            return true;
+          }
+        }
+
+        return false;
+      },
+      [currentItem, currentItemId]
     );
+
+    const initialIndex = episodes.findIndex(isMatchingEpisode);
     const [focusedIndex, setFocusedIndex] = useState(
       initialIndex !== -1 ? initialIndex : 0
     );
     const episodeListRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-      const idx = episodes.findIndex((ep) =>
-        matchEpisodeId(ep.id, currentItemId)
-      );
+      const idx = episodes.findIndex(isMatchingEpisode);
       if (idx !== -1) {
         setFocusedIndex(idx);
       }
-    }, [currentItemId, episodes]);
+    }, [isMatchingEpisode, episodes]);
 
     const handleKeyDown = useCallback(
       (e: KeyboardEvent) => {
@@ -172,7 +200,7 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
         >
           {episodes.map((ep, index) => {
             const isItemFocused = focusedIndex === index;
-            const isItemPlaying = matchEpisodeId(ep.id, currentItemId);
+            const isItemPlaying = isMatchingEpisode(ep);
             const displayTitle = ep.name || ep.title || `Episode ${index + 1}`;
 
             return (

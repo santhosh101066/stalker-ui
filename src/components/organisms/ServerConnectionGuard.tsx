@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BASE_URL } from '@/services/api';
+import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
 
 interface ServerConnectionGuardProps {
   children: React.ReactNode;
@@ -12,6 +13,7 @@ export const ServerConnectionGuard: React.FC<ServerConnectionGuardProps> = ({
   const [serverConnected, setServerConnected] = useState<boolean | null>(null);
   const [checking, setChecking] = useState(true);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [focusedButton, setFocusedButton] = useState<'retry' | 'exit'>('retry');
   const [focusedConfirmButton, setFocusedConfirmButton] = useState<
     'yes' | 'no'
@@ -156,7 +158,7 @@ export const ServerConnectionGuard: React.FC<ServerConnectionGuardProps> = ({
             you are connected to the network.
           </p>
 
-          <div className="flex w-full gap-4">
+          <div className="flex w-full flex-col gap-3 sm:flex-row">
             <button
               onClick={() => checkConnection()}
               onMouseEnter={() => setFocusedButton('retry')}
@@ -167,6 +169,12 @@ export const ServerConnectionGuard: React.FC<ServerConnectionGuardProps> = ({
               }`}
             >
               Retry Connection
+            </button>
+            <button
+              onClick={() => setShowReportModal(true)}
+              className="flex-1 rounded-2xl border border-red-500/30 bg-red-500/10 px-6 py-3 font-medium text-red-400 transition-all duration-200 hover:bg-red-500/20 hover:text-red-300"
+            >
+              Report Issue
             </button>
             <button
               onClick={() => {
@@ -180,10 +188,20 @@ export const ServerConnectionGuard: React.FC<ServerConnectionGuardProps> = ({
                   : 'border-white/10 bg-white/5 text-slate-300'
               }`}
             >
-              Exit Application
+              Exit
             </button>
           </div>
         </div>
+
+        <ErrorReportModal
+          isOpen={showReportModal}
+          onClose={() => setShowReportModal(false)}
+          defaultError="Backend server connection failure (Health check failed)"
+          mediaInfo={{
+            title: 'Server Connection Failure',
+            type: 'Network Connectivity',
+          }}
+        />
 
         {showExitConfirm && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6 backdrop-blur-md">

@@ -135,12 +135,22 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   }, [loadItems, refreshKey]);
 
   const handleDismiss = useCallback(
-    async (e: React.MouseEvent, targetId: string) => {
+    async (e: React.MouseEvent | React.TouchEvent, item: MediaItem) => {
       e.stopPropagation();
+      e.preventDefault();
+      const targetId = item.id;
+      // Optimistically remove from UI immediately
+      setInProgressItems((prev) => prev.filter((i) => i.id !== targetId));
       try {
         await deleteUserProgress(targetId);
+        if (item.series_id) {
+          await deleteUserProgress(item.series_id);
+        }
+        if ((item as any).playbackFileId && (item as any).playbackFileId !== targetId) {
+          await deleteUserProgress((item as any).playbackFileId);
+        }
         // Also delete progress for any record referencing this ID as its parent/itemId
-        const progressRecords = await getUserProgress();
+        const progressRecords = await getUserProgress(true);
         for (const record of progressRecords) {
           const entry = record.meta as ProgressEntry;
           if (
@@ -148,17 +158,22 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
             (entry.id === targetId ||
               entry.itemId === targetId ||
               entry.mediaId === targetId ||
-              record.mediaId === targetId)
+              record.mediaId === targetId ||
+              (item.series_id && (entry.itemId === item.series_id || entry.mediaId === item.series_id || record.mediaId === item.series_id)))
           ) {
             await deleteUserProgress(record.mediaId);
           }
         }
+        if (onHold) {
+          // Notify parent if needed or reload items
+        }
         loadItems();
       } catch (err) {
         console.error('Failed to dismiss item:', err);
+        loadItems();
       }
     },
-    [loadItems]
+    [loadItems, onHold]
   );
 
   if (hasError) {
@@ -196,9 +211,11 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
         {inProgressItems.map((item, index) => (
           <div key={`${item.id}-${index}`} className="group relative">
             <button
-              className="absolute right-1 top-1 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity duration-200 hover:bg-red-600 focus:opacity-100 group-hover:opacity-100"
+              type="button"
+              className="absolute right-1.5 top-1.5 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-base font-bold text-white shadow-lg backdrop-blur-sm transition-all duration-200 hover:scale-110 hover:bg-red-600 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
               style={{ lineHeight: 1 }}
-              onClick={(e) => handleDismiss(e, item.id)}
+              onClick={(e) => handleDismiss(e, item)}
+              onTouchEnd={(e) => handleDismiss(e, item)}
               title="Remove from Continue Watching"
               aria-label="Remove"
             >

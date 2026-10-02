@@ -50,8 +50,12 @@ export const initialContext: ContextType = {
 
 import { useVideoStore } from '@/stores/useVideoStore';
 
-export function useMediaLibrary() {
-  const isVideoPlaying = useVideoStore((state) => !!state.streamUrl);
+export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
+  const storeStreamUrl = useVideoStore((state) => state.streamUrl);
+  const isVideoPlaying =
+    isVideoPlayingFromApp !== undefined
+      ? isVideoPlayingFromApp
+      : !!storeStreamUrl;
   const { user, updatePreferences } = useAuth();
   const [context, setContext] = useState<ContextType>(initialContext);
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -248,7 +252,15 @@ export function useMediaLibrary() {
               sort: newContext.sort,
             });
           }
-          const responseData = response.data || [];
+          let responseData = response.data || [];
+          if (!newContext.movieId && !newContext.seasonId) {
+            responseData = responseData.filter(
+              (item: MediaItem) =>
+                item.is_series == 1 ||
+                (item as any).is_series === true ||
+                (Array.isArray((item as any).series) && (item as any).series.length > 0)
+            );
+          }
           setItems((prev) => {
             if (newContext.page === 1) return responseData;
 
@@ -408,23 +420,38 @@ export function useMediaLibrary() {
     user?.preferences?.lastSelectedCategory,
   ]);
 
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const totalItemsCountRef = useRef(totalItemsCount);
+  totalItemsCountRef.current = totalItemsCount;
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+
   const handlePageChange = useCallback(
     (direction: number) => {
-      const newPage = context.page + direction;
-      if (newPage > 1 && (!items || items.length === 0)) {
+      const currentCtx = contextRef.current;
+      const currentItems = itemsRef.current;
+      const currentTotal = totalItemsCountRef.current;
+      const isLoading = loadingRef.current;
+
+      const newPage = currentCtx.page + direction;
+      if (newPage > 1 && (!currentItems || currentItems.length === 0)) {
         return;
       }
       if (
         isFetchingMore.current ||
-        loading ||
-        (totalItemsCount > 0 && (items?.length || 0) >= totalItemsCount)
-      )
+        isLoading ||
+        (currentTotal > 0 && (currentItems?.length || 0) >= currentTotal)
+      ) {
         return;
+      }
 
       isFetchingMore.current = true;
-      fetchData({ ...context, page: newPage });
+      fetchData({ ...currentCtx, page: newPage });
     },
-    [loading, totalItemsCount, items, context, fetchData]
+    [fetchData]
   );
 
   const toggleFavorite = useCallback(
@@ -619,16 +646,29 @@ export function useMediaLibrary() {
       const isTizen = !!(window as Window & { tizen?: unknown }).tizen;
       if (isVideoPlaying || isTizen || contentType === 'tv') return;
 
-      const buffer = 200;
-      const isNearBottom =
-        window.innerHeight + document.documentElement.scrollTop >=
-        document.documentElement.offsetHeight - buffer;
+      const buffer = 400; // Increased buffer for smoother infinite scroll triggering
+      const scrollY = window.scrollY || document.documentElement.scrollTop;
+      const windowHeight = window.innerHeight;
+      const documentHeight = document.documentElement.scrollHeight || document.documentElement.offsetHeight;
+
+      const isNearBottom = windowHeight + scrollY >= documentHeight - buffer;
       if (isNearBottom) {
         handlePageChange(1);
       }
     };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    // When isVideoPlaying turns false (player closed), run check after a tick to trigger if user landed near bottom
+    let checkTimer: any = null;
+    if (!isVideoPlaying) {
+      checkTimer = setTimeout(handleScroll, 300);
+    }
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (checkTimer) clearTimeout(checkTimer);
+    };
   }, [contentType, handlePageChange, isVideoPlaying]);
 
   useEffect(() => {

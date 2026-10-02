@@ -23,6 +23,8 @@ import TvChannelList, {
 import EpisodeOverlay, {
   type EpisodeOverlayRef,
 } from '@/components/organisms/EpisodeOverlay';
+import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
+import { AlertCircle, RotateCcw, X } from 'lucide-react';
 import '@/components/organisms/VideoPlayerContent.css';
 
 /**
@@ -129,6 +131,8 @@ const VideoPlayerContent: React.FC = () => {
     playNextEpisode,
     playPrevEpisode,
     onBack,
+    dismissStreamError,
+    retryPlayback,
     setIsSettingsMenuOpen,
     subtitles,
     favorites,
@@ -140,6 +144,7 @@ const VideoPlayerContent: React.FC = () => {
   const tvChannelListRef = useRef<TvChannelListRef>(null);
   const episodeOverlayRef = useRef<EpisodeOverlayRef>(null);
   const [showExitToast, setShowExitToast] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const backPressRef = useRef<NodeJS.Timeout | null>(null);
   const lastTouchTime = useRef(0);
   const isKeyboardModeRef = useRef(false);
@@ -245,6 +250,19 @@ const VideoPlayerContent: React.FC = () => {
 
   const getVisibleFocusableElements = useCallback((): HTMLElement[] => {
     if (!playerContainerRef.current) return [];
+
+    // Prioritize Stream Playback Error modal focusables if open
+    if (streamError) {
+      const errorFocusables = Array.from(
+        playerContainerRef.current.querySelectorAll<HTMLElement>(
+          '[data-error-modal="true"] [data-focusable="true"]'
+        )
+      ).filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      });
+      if (errorFocusables.length > 0) return errorFocusables;
+    }
 
     // Tizen TV settings menu items are nested.
     if (navRef.current.isSettingsOpen && settingsMenuRef.current) {
@@ -516,6 +534,16 @@ const VideoPlayerContent: React.FC = () => {
         case 8: // Back/Return
           e.preventDefault();
           e.stopPropagation();
+
+          if (isReportModalOpen) {
+            setIsReportModalOpen(false);
+            return;
+          }
+
+          if (streamError) {
+            dismissStreamError();
+            return;
+          }
 
           if (showNextEpisodeButton) {
             setShowNextEpisodeButton(false);
@@ -895,7 +923,10 @@ const VideoPlayerContent: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            <TopBar onBack={onBack} />
+            <TopBar
+              onBack={onBack}
+              onReport={() => setIsReportModalOpen(true)}
+            />
 
             {contentType === 'tv' ? (
               <TVControls />
@@ -945,6 +976,7 @@ const VideoPlayerContent: React.FC = () => {
                   setShowEpisodeList(false);
                 }}
                 onBack={() => setShowEpisodeList(false)}
+                currentItem={item}
                 currentItemId={
                   item?._episodeCardId || item?.cw_episode_card_id || itemId
                 }
@@ -980,19 +1012,60 @@ const VideoPlayerContent: React.FC = () => {
           )}
 
           {streamError && (
-            <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md">
-              <div className="w-[90%] max-w-md space-y-4 rounded-xl border border-red-900/40 bg-zinc-900/95 p-6 text-center shadow-2xl shadow-black/80">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10 text-red-500">
-                  <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
+            <div
+              data-error-modal="true"
+              className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md"
+            >
+              <div className="w-[90%] max-w-md space-y-5 rounded-2xl border border-red-900/50 bg-zinc-900/95 p-6 text-center shadow-2xl shadow-black/90">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-500 ring-1 ring-red-500/20">
+                  <AlertCircle className="h-8 w-8" />
                 </div>
-                <h3 className="text-lg font-bold tracking-wide text-red-500">
-                  Stream Playback Error
-                </h3>
-                <p className="px-2 text-sm font-medium leading-relaxed text-zinc-300">
-                  {streamError}
-                </p>
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-bold tracking-wide text-white">
+                    Stream Playback Error
+                  </h3>
+                  <p className="px-2 text-xs font-medium leading-relaxed text-zinc-300">
+                    {streamError}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:flex-wrap sm:justify-center">
+                  <button
+                    data-focusable="true"
+                    data-control="error-retry"
+                    onClick={retryPlayback}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-500 focus:ring-2 focus:ring-blue-400 active:scale-95"
+                  >
+                    <RotateCcw size={14} />
+                    <span>Retry</span>
+                  </button>
+                  <button
+                    data-focusable="true"
+                    data-control="error-dismiss"
+                    onClick={dismissStreamError}
+                    className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-zinc-800/80 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition-all hover:bg-zinc-700 hover:text-white focus:ring-2 focus:ring-white/20 active:scale-95"
+                  >
+                    <X size={14} />
+                    <span>Dismiss</span>
+                  </button>
+                  <button
+                    data-focusable="true"
+                    data-control="error-report"
+                    onClick={() => setIsReportModalOpen(true)}
+                    className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-red-600/90 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-red-600/30 transition-all hover:bg-red-500 focus:ring-2 focus:ring-red-400 active:scale-95 sm:col-span-1"
+                  >
+                    <AlertCircle size={14} />
+                    <span>Report Issue</span>
+                  </button>
+                  <button
+                    data-focusable="true"
+                    data-control="error-back"
+                    onClick={onBack}
+                    className="col-span-2 rounded-xl border border-white/10 bg-zinc-800/80 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition-all hover:bg-zinc-700 hover:text-white focus:ring-2 focus:ring-white/20 active:scale-95 sm:col-span-1"
+                  >
+                    Go Back
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1054,6 +1127,24 @@ const VideoPlayerContent: React.FC = () => {
             </span>
           </div>
         )}
+
+        <ErrorReportModal
+          isOpen={isReportModalOpen}
+          onClose={() => setIsReportModalOpen(false)}
+          defaultError={streamError}
+          mediaInfo={{
+            title:
+              contentType === 'tv'
+                ? channelInfo?.name || previewChannelInfo?.name
+                : contentType === 'series'
+                ? `${seriesItem?.name || item?.name || ''} - ${item?.title || ''}`.trim()
+                : item?.name || item?.title,
+            type: contentType,
+            id: mediaId || itemId || (item as any)?.id,
+            streamUrl: streamUrl || rawStreamUrl || undefined,
+            category: (item as any)?.category_name || (item as any)?.genre,
+          }}
+        />
       </div>
     </div>
   );

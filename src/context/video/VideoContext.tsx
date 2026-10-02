@@ -19,6 +19,7 @@ import {
 import {
   saveUserProgress,
   getUserProgress,
+  getMedia,
   getSeries,
 } from '@/services/services';
 import { useAuth } from '@/context/AuthContext';
@@ -96,8 +97,13 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const [localEpisodes, setLocalEpisodes] = useState<any[]>([]);
 
   useEffect(() => {
-    if (contentType === 'series' && mediaId && seasonId) {
-      getSeries({
+    if (
+      (contentType === 'series' || contentType === 'movie') &&
+      mediaId &&
+      seasonId
+    ) {
+      const fetchEpisodes = contentType === 'movie' ? getMedia : getSeries;
+      fetchEpisodes({
         movieId: mediaId,
         seasonId: seasonId,
         page: 1,
@@ -123,6 +129,20 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         : incomingEpisodes) || []
     );
   }, [localEpisodes, incomingEpisodes]);
+
+  const handleEpisodeSelect = useCallback(
+    (epItem: any) => {
+      if (!onEpisodeSelect) return;
+      const enriched = {
+        ...epItem,
+        series_id: mediaId || epItem.series_id,
+        season_id: seasonId || epItem.season_id,
+        is_episode: 1,
+      };
+      onEpisodeSelect(enriched);
+    },
+    [onEpisodeSelect, mediaId, seasonId]
+  );
 
   // --- Refs ---
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -653,6 +673,21 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     }
   }, [contentType, initialPlaybackState, completePlayback, itemId, mediaId]);
 
+  const retryPlayback = useCallback(() => {
+    setStreamError(null);
+    setRetryCount(0);
+    hasRestoredProgress.current = false;
+    isRetrying.current = false;
+    setIsRecovering(true);
+    setReloadTrigger((prev) => prev + 1);
+    setTimeout(() => setIsRecovering(false), 1500);
+  }, []);
+
+  const dismissStreamError = useCallback(() => {
+    setStreamError(null);
+    setIsRecovering(false);
+  }, []);
+
   const handleError = useCallback(
     async (event: any) => {
       if (isRetrying.current) return;
@@ -661,8 +696,25 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         event?.error ||
         playerRef.current?.error ||
         playerRef.current?.state?.error;
-      console.log('[VideoPlayer] handleError details:', { error, event });
+      console.log('[VideoPlayer] handleError details:', { error, event, retryCount });
 
+      // Transient retry: For temporary 404s, token sync delays, or edge race conditions,
+      // retry automatically up to 3 times before declaring a hard failure.
+      if (retryCount < 3) {
+        isRetrying.current = true;
+        setIsRecovering(true);
+        const backoffMs = Math.max(500, Math.min(800 * (retryCount + 1), 2500));
+        console.log(`[VideoPlayer] Transient error encountered. Retrying in ${backoffMs}ms (attempt ${retryCount + 1}/3)...`);
+        setTimeout(() => {
+          isRetrying.current = false;
+          setRetryCount((prev) => prev + 1);
+          setReloadTrigger((prev) => prev + 1);
+          setIsRecovering(false);
+        }, backoffMs);
+        return;
+      }
+
+      // Hard failure reached (after 3 transient retries): Determine error details
       let is404 = false;
       let is403 = false;
       const errStr = String(error?.message || error || '');
@@ -672,7 +724,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         is403 = true;
       }
 
-      // Check stream URL status directly if we suspect a network/resource error
+      // Check stream URL status directly if not yet verified
       if (!is404 && !is403 && streamUrl) {
         try {
           const response = await fetch(streamUrl, { method: 'HEAD' });
@@ -705,26 +757,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         return;
       }
 
-      if (error?.code === 4 || errStr.includes('500')) {
-        toast.error('Stream error. Please try another source.');
-        return;
-      }
-
-      if (retryCount < 10) {
-        isRetrying.current = true;
-        setIsRecovering(true);
-        setTimeout(
-          () => {
-            setRetryCount((prev) => prev + 1);
-            setReloadTrigger((prev) => prev + 1);
-            setIsRecovering(false);
-          },
-          Math.min(1000 * Math.pow(2, retryCount), 5000)
-        );
-      } else {
-        toast.error('Failed to load stream after multiple attempts');
-        setIsRecovering(false);
-      }
+      setStreamError('Playback failed: Unable to load stream after multiple attempts.');
+      setIsRecovering(false);
     },
     [retryCount, streamUrl]
   );
@@ -838,7 +872,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           if (nextEp) {
             hasTriggeredNextEpisode.current = true;
             toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-            onEpisodeSelect(nextEp);
+            handleEpisodeSelect(nextEp);
             return;
           }
         }
@@ -849,7 +883,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           const nextEp = episodes[nextIndex];
           hasTriggeredNextEpisode.current = true;
           toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          onEpisodeSelect(nextEp);
+          handleEpisodeSelect(nextEp);
         } else if (nextIndex === episodes.length && onLoadMoreEpisodes) {
           toast.info('Loading next episodes...');
           setPendingNextIndex(nextIndex);
@@ -860,7 +894,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         }
       }
     }
-  }, [episodes, item, onEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
+  }, [episodes, item, handleEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
 
   const playNextEpisode = useCallback(async () => {
     if (hasTriggeredNextEpisode.current) return;
@@ -907,7 +941,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           hasTriggeredNextEpisode.current = true;
           await completePlayback();
           toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          onEpisodeSelect(nextEp);
+          handleEpisodeSelect(nextEp);
           return;
         }
 
@@ -917,7 +951,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           hasTriggeredNextEpisode.current = true;
           await completePlayback();
           toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          onEpisodeSelect(nextEp);
+          handleEpisodeSelect(nextEp);
         } else if (nextIndex === episodes.length && onLoadMoreEpisodes) {
           toast.info('Loading next episodes...');
           setPendingNextIndex(nextIndex);
@@ -928,7 +962,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         }
       }
     }
-  }, [episodes, item, onEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
+  }, [episodes, item, handleEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
 
   const playPrevEpisode = useCallback(() => {
     if (hasTriggeredNextEpisode.current) return;
@@ -977,7 +1011,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           toast.info(
             `Playing Previous Episode: ${prevEp.name || prevEp.title}`
           );
-          onEpisodeSelect(prevEp);
+          handleEpisodeSelect(prevEp);
           return;
         }
 
@@ -989,11 +1023,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           toast.info(
             `Playing Previous Episode: ${prevEp.name || prevEp.title}`
           );
-          onEpisodeSelect(prevEp);
+          handleEpisodeSelect(prevEp);
         }
       }
     }
-  }, [episodes, item, onEpisodeSelect, saveProgress]);
+  }, [episodes, item, handleEpisodeSelect, saveProgress]);
 
   const saveProgressRef = useRef(saveProgress);
   useEffect(() => {
@@ -1074,10 +1108,10 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       setPendingNextIndex(null);
       if (nextEp && onEpisodeSelect) {
         toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-        onEpisodeSelect(nextEp);
+        handleEpisodeSelect(nextEp);
       }
     }
-  }, [episodes, pendingNextIndex, onEpisodeSelect]);
+  }, [episodes, pendingNextIndex, handleEpisodeSelect]);
 
   // Note: Only the essential non-video states are passed here.
   // Make sure your `VideoContextTypes.ts` matches the cleaned up version provided in the previous step!
@@ -1138,12 +1172,15 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     onNextChannel,
     onPrevChannel,
     onChannelSelect,
-    onEpisodeSelect,
+    onEpisodeSelect: handleEpisodeSelect,
     onLoadMoreEpisodes,
     playNextEpisode,
     playPrevEpisode,
 
     handleSkipButtonClick,
+    setStreamError,
+    dismissStreamError,
+    retryPlayback,
     setControlsVisible,
     setCursorVisible,
     setIsTooltipVisible,

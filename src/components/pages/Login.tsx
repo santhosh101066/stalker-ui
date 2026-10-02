@@ -420,7 +420,7 @@ export default function Login() {
   }, [activeTab, isLoggedIn, startTVDeviceFlow]);
 
   const qrCodeUrl = deviceFlow
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&color=255-255-255&bgcolor=15-23-42&data=${encodeURIComponent(
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=400x400&color=255-255-255&bgcolor=15-23-42&data=${encodeURIComponent(
         deviceFlow.verificationUrl
       )}`
     : '';
@@ -434,7 +434,11 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-gray-950 via-slate-950 to-indigo-950 px-4 font-sans text-gray-200">
-      <div className="flex w-full max-w-md flex-col items-center rounded-3xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+      <div
+        className={`flex w-full flex-col items-center rounded-3xl border border-slate-800 bg-slate-900 p-8 shadow-2xl transition-all duration-300 ${
+          activeTab === 'tv' ? 'max-w-lg' : 'max-w-md'
+        }`}
+      >
         {/* Logo */}
         <div className="mb-6 flex items-center">
           <img
@@ -726,29 +730,29 @@ export default function Login() {
             {deviceStatus === 'pending' && deviceFlow && (
               <div className="flex w-full flex-col items-center space-y-6">
                 {/* QR Code Container */}
-                <div className="rounded-2xl border border-slate-800 bg-slate-950 p-3 shadow-inner">
+                <div className="rounded-3xl border border-slate-800/80 bg-slate-950 p-5 shadow-2xl ring-1 ring-white/5">
                   {qrCodeUrl && (
                     <img
                       src={qrCodeUrl}
                       alt="QR Code to scan"
-                      className="h-[180px] w-[180px] rounded-lg"
+                      className="h-[260px] w-[260px] rounded-2xl sm:h-[280px] sm:w-[280px]"
                     />
                   )}
                 </div>
 
                 {/* User Authorization Code */}
                 <div className="w-full rounded-2xl border border-slate-800/80 bg-slate-950 py-4 text-center">
-                  <div className="mb-1 text-xs uppercase tracking-wider text-gray-500">
+                  <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-gray-500">
                     Authorization Code
                   </div>
-                  <div className="select-all font-mono text-3xl font-extrabold tracking-widest text-indigo-400">
+                  <div className="select-all font-mono text-3xl font-extrabold tracking-widest text-indigo-400 sm:text-4xl">
                     {deviceFlow.userCode}
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-1.5 text-xs text-gray-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" />
-                  <span>Waiting for mobile authorization...</span>
+                <div className="flex items-center space-x-2 text-xs text-gray-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                  <span>Waiting for authorization from mobile/browser...</span>
                 </div>
               </div>
             )}

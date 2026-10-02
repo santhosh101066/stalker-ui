@@ -84,6 +84,7 @@ async function request<T = unknown>(
 
     return fetch(url.toString(), {
       method,
+      cache: 'no-store',
       signal: config?.signal,
       headers,
       body:
