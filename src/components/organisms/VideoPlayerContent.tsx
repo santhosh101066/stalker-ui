@@ -69,6 +69,7 @@ AutoEnableCaptions.displayName = 'AutoEnableCaptions';
 
 import { BufferingOverlay } from '@/components/molecules/BufferingOverlay';
 import { SeekOverlay } from '@/components/molecules/SeekOverlay';
+import { CenterControlsOverlay } from '@/components/molecules/CenterControlsOverlay';
 import { TopBar } from '@/components/organisms/TopBar';
 import { TVControls } from '@/components/organisms/TVControls';
 import { VODControls } from '@/components/organisms/VODControls';
@@ -741,9 +742,51 @@ const VideoPlayerContent: React.FC = () => {
             speedBannerRef.current.style.display = 'flex';
           }
         }
-      }, 500);
+      }, 450);
 
       touchStartPosRef.current = { x: touchX, y: touchY };
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    // Only handle mouse primary button (left-click hold) on desktop
+    if (e.pointerType === 'mouse' && e.button === 0) {
+      const target = e.target as HTMLElement;
+      if (
+        target &&
+        (target.closest('button') ||
+          target.closest('.media-controls') ||
+          target.closest('.more-options-menu') ||
+          target.closest('.episode-overlay') ||
+          target.closest('.channel-list'))
+      ) {
+        return;
+      }
+
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = setTimeout(() => {
+        const player = playerRef.current;
+        if (player) {
+          player.playbackRate = 2.0;
+          if (speedBannerRef.current) {
+            speedBannerRef.current.style.display = 'flex';
+          }
+        }
+      }, 450);
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    const player = playerRef.current;
+    if (player && player.playbackRate === 2.0) {
+      player.playbackRate = 1.0;
+      if (speedBannerRef.current) {
+        speedBannerRef.current.style.display = 'none';
+      }
     }
   };
 
@@ -808,25 +851,14 @@ const VideoPlayerContent: React.FC = () => {
             remote.toggleFullscreen();
           }
         } else {
-          // Single Tap - Wait 300ms to see if it is a double tap
+          // Single Tap - Toggle controls overlay visibility instead of pausing video
           if (singleTapTimeoutRef.current) {
             clearTimeout(singleTapTimeoutRef.current);
           }
           singleTapTimeoutRef.current = setTimeout(() => {
-            if (ratio >= 0.3 && ratio <= 0.7) {
-              if (player) {
-                if (player.paused) {
-                  player.play().catch(() => {});
-                } else {
-                  player.pause();
-                }
-              }
-            } else {
-              // Single tap on sides toggles controls visibility
-              setControlsVisible(!controlsVisible);
-            }
+            setControlsVisible(!controlsVisible);
             singleTapTimeoutRef.current = null;
-          }, 300);
+          }, 250);
         }
       }
     }
@@ -906,11 +938,14 @@ const VideoPlayerContent: React.FC = () => {
           {/* Auto-enable first / English caption track */}
           <AutoEnableCaptions />
 
-          {/* Transparent Gesture Overlay to intercept touches on Vidstack media provider */}
+          {/* Transparent Gesture Overlay to intercept touches and hold on Vidstack media provider */}
           <div
             className="absolute inset-0 z-10 touch-none"
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
+            onPointerDown={handlePointerDown}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerUp}
           />
 
           <Captions
@@ -936,6 +971,11 @@ const VideoPlayerContent: React.FC = () => {
             ) : (
               <>
                 <SeekOverlay seekOverlay={seekOverlay} />
+                <CenterControlsOverlay
+                  onSeek={handleSkipButtonClick}
+                  controlsVisible={controlsVisible}
+                  seekOverlay={seekOverlay}
+                />
                 <VODControls />
               </>
             )}

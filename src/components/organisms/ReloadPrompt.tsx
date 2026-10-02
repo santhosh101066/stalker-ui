@@ -49,7 +49,8 @@ export const ReloadPrompt: React.FC = () => {
       <div className="flex items-center gap-2">
         <button
           onClick={() => updateServiceWorker(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg transition-all duration-200 hover:bg-blue-500 active:scale-95"
+          data-focusable="true"
+          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg transition-all duration-200 hover:bg-blue-500 active:scale-95 focus:ring-2 focus:ring-blue-400 [&.focused]:ring-2 [&.focused]:ring-blue-400"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           <span>Update</span>
@@ -57,7 +58,8 @@ export const ReloadPrompt: React.FC = () => {
 
         <button
           onClick={close}
-          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+          data-focusable="true"
+          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus:ring-1 focus:ring-slate-500 [&.focused]:bg-slate-800 [&.focused]:text-white"
           title="Dismiss"
         >
           <X className="h-4 w-4" />

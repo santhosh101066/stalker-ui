@@ -320,3 +320,29 @@ export const clearServerCache = async (): Promise<{ success: boolean; message?: 
   );
   return response.data;
 };
+
+export interface FeedbackPayload {
+  type: 'feedback' | 'idea' | 'rating';
+  rating?: number;
+  subject?: string;
+  message: string;
+  deviceInfo?: {
+    userAgent?: string;
+    platform?: string;
+    screenResolution?: string;
+    isTizen?: boolean;
+    appUrl?: string;
+    timestamp?: string;
+  };
+}
+
+export const submitFeedback = async (
+  payload: FeedbackPayload
+): Promise<{ success: boolean; message?: string }> => {
+  const response = await api.post<{ success: boolean; message?: string }>(
+    '/user/feedback',
+    payload
+  );
+  return response.data;
+};
+

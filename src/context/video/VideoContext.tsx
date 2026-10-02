@@ -42,6 +42,7 @@ interface VideoProviderProps {
   channels?: any[];
   episodes?: any[];
   channelGroups?: any[];
+  onEnsureEpg?: () => void;
   onNextChannel?: () => void;
   onPrevChannel?: () => void;
   onChannelSelect?: (item: any) => void;
@@ -76,6 +77,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   channels,
   episodes: incomingEpisodes,
   channelGroups,
+  onEnsureEpg,
   onNextChannel,
   onPrevChannel,
   onChannelSelect,
@@ -351,6 +353,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         text: `${direction > 0 ? '+' : '-'}${offset}s`,
         time: formatTime(targetTime),
         isLeftRight,
+        offset,
+        direction,
       });
 
       if (!isLeftRight) {
@@ -1062,10 +1066,13 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
   // --- EPG Updates ---
   useEffect(() => {
-    if (contentType !== 'tv' || !channelInfo || !epgData) return;
+    if (contentType !== 'tv' || !channelInfo) return;
+    if ((!epgData || Object.keys(epgData).length === 0 || !epgData[channelInfo.id]) && onEnsureEpg) {
+      onEnsureEpg();
+    }
     const updateEPG = () => {
       const now = Date.now();
-      const programs = epgData[channelInfo.id] || [];
+      const programs = epgData?.[channelInfo.id] || [];
       const current = programs.find(
         (p: any) =>
           now >= new Date(p.start).getTime() && now < new Date(p.end).getTime()
@@ -1086,7 +1093,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     updateEPG();
     const interval = setInterval(updateEPG, 10000);
     return () => clearInterval(interval);
-  }, [contentType, channelInfo, epgData]);
+  }, [contentType, channelInfo, epgData, onEnsureEpg]);
 
   useEffect(() => {
     setStreamError(null);

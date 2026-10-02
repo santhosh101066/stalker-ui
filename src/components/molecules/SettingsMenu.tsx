@@ -67,6 +67,31 @@ export const SettingsMenu = React.memo(() => {
     };
   }, [isSettingsMenuOpen, setIsSettingsMenuOpen, settingsMenuRef]);
 
+  // Keyboard navigation & Tizen Return key support inside Settings Menu
+  React.useEffect(() => {
+    if (!isSettingsMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Tizen Return (10009) or Escape (27)
+      if (e.keyCode === 10009 || e.keyCode === 27) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (activeSettingsMenu !== 'main') {
+          setActiveSettingsMenu('main');
+          setFocusedIndex(0);
+        } else {
+          setIsSettingsMenuOpen(false);
+          setFocusedIndex(0);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [isSettingsMenuOpen, activeSettingsMenu, setActiveSettingsMenu, setIsSettingsMenuOpen, setFocusedIndex]);
+
   // Helper function to handle menu changes smoothly
   const handleMenuChange = (
     menuName: 'main' | 'quality' | 'audio' | 'subtitles' | 'cast'
@@ -165,11 +190,11 @@ export const SettingsMenu = React.memo(() => {
                 setIsSettingsMenuOpen(false);
                 setFocusedIndex(0);
               }}
-              className={`flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${qualities.selectedValue === value ? 'text-blue-400' : ''}`}
+              className={`flex items-center justify-between gap-3 rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${qualities.selectedValue === value ? 'font-semibold text-blue-400' : 'text-gray-200'}`}
             >
-              <span>{label}</span>
+              <span className="truncate">{label}</span>
               {qualities.selectedValue === value && (
-                <CheckIcon className="h-4 w-4" />
+                <CheckIcon className="h-4 w-4 shrink-0 text-blue-400" />
               )}
             </button>
           ))}
@@ -198,11 +223,11 @@ export const SettingsMenu = React.memo(() => {
                 setIsSettingsMenuOpen(false);
                 setFocusedIndex(0);
               }}
-              className={`flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${audioOptions.selectedValue === value ? 'text-blue-400' : ''}`}
+              className={`flex items-center justify-between gap-3 rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${audioOptions.selectedValue === value ? 'font-semibold text-blue-400' : 'text-gray-200'}`}
             >
-              <span>{label || 'Default'}</span>
+              <span className="truncate">{label || 'Default'}</span>
               {audioOptions.selectedValue === value && (
-                <CheckIcon className="h-4 w-4" />
+                <CheckIcon className="h-4 w-4 shrink-0 text-blue-400" />
               )}
             </button>
           ))}
@@ -236,11 +261,11 @@ export const SettingsMenu = React.memo(() => {
                   setIsSettingsMenuOpen(false);
                   setFocusedIndex(0);
                 }}
-                className={`flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${isSelected ? 'text-blue-400' : ''}`}
+                className={`flex items-center justify-between gap-3 rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${isSelected ? 'font-semibold text-blue-400' : 'text-gray-200'}`}
               >
-                <span>{label}</span>
+                <span className="truncate">{label}</span>
                 {isSelected && (
-                  <CheckIcon className="h-4 w-4" />
+                  <CheckIcon className="h-4 w-4 shrink-0 text-blue-400" />
                 )}
               </button>
             );

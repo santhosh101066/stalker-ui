@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect, useCallback } from 'react';
+import { X } from 'lucide-react';
 import MediaCard from '@/components/molecules/MediaCard';
 import type { MediaItem } from '@/types';
 import {
@@ -42,10 +43,12 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   const [inProgressItems, setInProgressItems] = useState<MediaItem[]>([]);
   const [hasError, setHasError] = useState(false);
 
-  const loadItems = useCallback(async () => {
+  const loadItems = useCallback(async (fetchFresh = false) => {
     try {
       setHasError(false);
-      const progressRecords = initialRecords || (await getUserProgress());
+      const progressRecords = (!fetchFresh && initialRecords && initialRecords.length > 0)
+        ? initialRecords
+        : await getUserProgress(true);
       const items: MediaItem[] = [];
       const addedIds = new Set<string>();
       const addedSeriesIds = new Set<string>();
@@ -113,6 +116,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
 
             cw_episode_card_id:
               (entry as any).episodeCardId || entry.itemId || null,
+            dbMediaId: record.mediaId,
           } as any);
 
           addedIds.add(displayId.toString());
@@ -139,41 +143,38 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
       e.stopPropagation();
       e.preventDefault();
       const targetId = item.id;
+      const dbMediaId = (item as any).dbMediaId;
+      const seriesId = item.series_id;
+      const playbackFileId = (item as any).playbackFileId;
+
       // Optimistically remove from UI immediately
-      setInProgressItems((prev) => prev.filter((i) => i.id !== targetId));
+      setInProgressItems((prev) =>
+        prev.filter(
+          (i) =>
+            i.id !== targetId &&
+            (!dbMediaId || (i as any).dbMediaId !== dbMediaId) &&
+            (!seriesId || i.series_id !== seriesId)
+        )
+      );
+
       try {
         await deleteUserProgress(targetId);
-        if (item.series_id) {
-          await deleteUserProgress(item.series_id);
+        if (dbMediaId && dbMediaId !== targetId) {
+          await deleteUserProgress(dbMediaId);
         }
-        if ((item as any).playbackFileId && (item as any).playbackFileId !== targetId) {
-          await deleteUserProgress((item as any).playbackFileId);
+        if (seriesId && seriesId !== targetId) {
+          await deleteUserProgress(seriesId);
         }
-        // Also delete progress for any record referencing this ID as its parent/itemId
-        const progressRecords = await getUserProgress(true);
-        for (const record of progressRecords) {
-          const entry = record.meta as ProgressEntry;
-          if (
-            entry &&
-            (entry.id === targetId ||
-              entry.itemId === targetId ||
-              entry.mediaId === targetId ||
-              record.mediaId === targetId ||
-              (item.series_id && (entry.itemId === item.series_id || entry.mediaId === item.series_id || record.mediaId === item.series_id)))
-          ) {
-            await deleteUserProgress(record.mediaId);
-          }
+        if (playbackFileId && playbackFileId !== targetId) {
+          await deleteUserProgress(playbackFileId);
         }
-        if (onHold) {
-          // Notify parent if needed or reload items
-        }
-        loadItems();
+        await loadItems(true);
       } catch (err) {
         console.error('Failed to dismiss item:', err);
-        loadItems();
+        await loadItems(true);
       }
     },
-    [loadItems, onHold]
+    [loadItems]
   );
 
   if (hasError) {
@@ -187,7 +188,9 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
             Failed to load continue watching items.
           </p>
           <button
-            onClick={loadItems}
+            onClick={() => {
+              loadItems(true);
+            }}
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
             data-focusable="true"
           >
@@ -212,14 +215,13 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
           <div key={`${item.id}-${index}`} className="group relative">
             <button
               type="button"
-              className="absolute right-1.5 top-1.5 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-base font-bold text-white shadow-lg backdrop-blur-sm transition-all duration-200 hover:scale-110 hover:bg-red-600 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
-              style={{ lineHeight: 1 }}
+              className="absolute right-2 top-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/85 text-white/90 border border-white/20 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-110 hover:bg-red-600 hover:border-red-500 hover:text-white active:scale-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
               onClick={(e) => handleDismiss(e, item)}
               onTouchEnd={(e) => handleDismiss(e, item)}
               title="Remove from Continue Watching"
               aria-label="Remove"
             >
-              ×
+              <X className="h-4 w-4" strokeWidth={2.5} />
             </button>
             <MediaCard
               item={item}

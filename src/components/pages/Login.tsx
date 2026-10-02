@@ -285,10 +285,21 @@ export default function Login() {
 
         // Prioritize displaying the backend message if it exists
         if (backendMessage) {
-          // You can change this to toast.info if you want it to look less like a critical error
-          toast.error(backendMessage);
+          if (
+            backendMessage.toLowerCase().includes('pending') ||
+            backendMessage.toLowerCase().includes('submitted') ||
+            backendMessage.toLowerCase().includes('approval')
+          ) {
+            toast.info(backendMessage, { autoClose: 8000 });
+            setCredsError(null);
+            setSignupSuccess(backendMessage);
+          } else {
+            toast.error(backendMessage);
+            setCredsError(backendMessage);
+          }
         } else {
           toast.error(defaultMessage);
+          setCredsError(defaultMessage);
         }
       } finally {
         setGoogleLoading(false);

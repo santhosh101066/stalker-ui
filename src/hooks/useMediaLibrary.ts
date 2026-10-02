@@ -163,12 +163,24 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
   const isRestoringFromHistory = useRef(false);
   const initialLoadRef = useRef(false);
 
-  const loadEpgData = useCallback(async () => {
+  const epgLoadedRef = useRef(false);
+  const isFetchingEpgRef = useRef(false);
+
+  const loadEpgData = useCallback(async (force = false) => {
+    if (!force && (epgLoadedRef.current || isFetchingEpgRef.current)) {
+      return;
+    }
+    isFetchingEpgRef.current = true;
     try {
       const response = await getEPG();
-      if (response.data?.data) setEpgData(response.data.data);
+      if (response.data?.data) {
+        setEpgData(response.data.data);
+        epgLoadedRef.current = true;
+      }
     } catch {
       toast.warn('Could not load program guide.');
+    } finally {
+      isFetchingEpgRef.current = false;
     }
   }, []);
 
@@ -395,17 +407,21 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     initialLoadRef.current = true;
   }, [providerKey, user, fetchData]);
 
-  // 2. Fetch ancillary items (carousel, categories, epg) when contentType or providerKey changes
+  // 2. Fetch carousel slides strictly when providerKey changes or is first initialized
   useEffect(() => {
     if (!providerKey) return;
     fetchCarousel();
+  }, [providerKey, fetchCarousel]);
+
+  // 3. Fetch categories or initialize TV channel playback when contentType or providerKey changes
+  useEffect(() => {
+    if (!providerKey) return;
     const lastPlayedTvChannelId =
       user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
 
     if (contentType !== 'tv') {
       fetchVodCategories(contentType as 'movie' | 'series');
     } else {
-      loadEpgData();
       if (isTizen) {
         setPlayLastTvChannel(lastPlayedTvChannelId || '__play_first__');
       }
@@ -413,11 +429,8 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
   }, [
     contentType,
     providerKey,
-    fetchCarousel,
     fetchVodCategories,
-    loadEpgData,
     isTizen,
-    user?.preferences?.lastSelectedCategory,
   ]);
 
   const contextRef = useRef(context);
@@ -510,7 +523,6 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
       }
 
       if (type === 'tv') {
-        loadEpgData();
         const lastPlayedId =
           user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
         setPlayLastTvChannel(lastPlayedId || '__play_first__');
@@ -521,7 +533,6 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     [
       contentType,
       fetchData,
-      loadEpgData,
       fetchVodCategories,
       user,
       updatePreferences,
@@ -781,6 +792,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     carouselSlides,
     fetchVodCategories,
     fetchCarousel,
+    loadEpgData,
     setLoading,
     setItems,
     setContext,

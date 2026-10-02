@@ -102,7 +102,8 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
           </h3>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-white transition-colors"
+            data-focusable="true"
+            className="rounded-lg p-1.5 text-gray-400 hover:bg-slate-800 hover:text-white transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-800 [&.focused]:text-white"
             aria-label="Close"
           >
             <svg
@@ -136,14 +137,16 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
               <button
                 type="button"
                 onClick={handleSelectAll}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-300 hover:bg-slate-700 hover:text-white transition-colors"
+                data-focusable="true"
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-300 hover:bg-slate-700 hover:text-white transition-colors focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-700 [&.focused]:text-white"
               >
                 Select All
               </button>
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-300 hover:bg-slate-700 hover:text-white transition-colors"
+                data-focusable="true"
+                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-300 hover:bg-slate-700 hover:text-white transition-colors focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-700 [&.focused]:text-white"
               >
                 Clear All
               </button>
@@ -158,24 +161,27 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
                 allGroups.map((group) => {
                   const isChecked = selectedGroups.includes(group.title);
                   return (
-                    <label
+                    <button
+                      type="button"
                       key={group.id}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border cursor-pointer select-none transition-all duration-200 ${
+                      data-focusable="true"
+                      onClick={() => handleToggleGroup(group.title)}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left cursor-pointer select-none transition-all duration-200 outline-none ${
                         isChecked
                           ? 'bg-indigo-500/10 border-indigo-500/40 text-white'
                           : 'bg-slate-900/40 border-slate-800 text-gray-400 hover:bg-slate-800/30'
-                      }`}
+                      } focus:ring-1 focus:ring-indigo-500 [&.focused]:border-indigo-500 [&.focused]:bg-indigo-500/20 [&.focused]:text-white`}
                     >
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        onChange={() => handleToggleGroup(group.title)}
-                        className="h-4.5 w-4.5 rounded border-slate-800 bg-slate-900 text-indigo-600 focus:ring-indigo-500 focus:ring-offset-slate-950 accent-indigo-500"
+                        readOnly
+                        className="h-4.5 w-4.5 rounded border-slate-800 bg-slate-900 text-indigo-600 pointer-events-none accent-indigo-500"
                       />
                       <span className="text-sm font-semibold truncate">
                         {group.title}
                       </span>
-                    </label>
+                    </button>
                   );
                 })
               )}
@@ -187,7 +193,8 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2.5 text-sm font-semibold text-gray-400 transition-colors hover:bg-white/5 hover:text-white"
+            data-focusable="true"
+            className="rounded-xl px-4 py-2.5 text-sm font-semibold text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:ring-1 focus:ring-slate-500 [&.focused]:bg-white/10 [&.focused]:text-white"
             disabled={saving}
           >
             Cancel
@@ -195,7 +202,9 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            className="flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-900/20 hover:bg-indigo-500 transition-all disabled:opacity-50"
+            data-focusable="true"
+            data-default-focus="true"
+            className="flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-900/20 hover:bg-indigo-500 transition-all disabled:opacity-50 focus:ring-2 focus:ring-indigo-400 [&.focused]:bg-indigo-500 [&.focused]:ring-2 [&.focused]:ring-indigo-400"
             disabled={loading || saving}
           >
             {saving ? (

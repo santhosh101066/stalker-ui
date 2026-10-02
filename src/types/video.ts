@@ -26,6 +26,7 @@ export interface VideoPlayerProps {
   onPrevChannel?: () => void;
   onChannelSelect?: (item: MediaItem) => void;
   previewChannelInfo?: MediaItem | null;
+  onEnsureEpg?: () => void;
   epgData: Record<string, EPG_List[]>;
   channelGroups?: ChannelGroup[];
   favorites: string[];
@@ -48,6 +49,8 @@ export interface SeekOverlayData {
   text: string;
   time: string;
   isLeftRight?: boolean;
+  offset?: number;
+  direction?: number;
 }
 
 export interface VideoLevel {

@@ -8,11 +8,16 @@ import {
   Trash2,
   QrCode,
   Tv,
+  Sparkles,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '@/context/useSocket';
 import TvGroupSelectorModal from '@/components/organisms/TvGroupSelectorModal';
+import { WhatsNewModal } from '@/components/molecules/WhatsNewModal';
+import { shouldShowWhatsNew } from '@/utils/whatsNew';
+import { FeedbackModal } from '@/components/molecules/FeedbackModal';
 
 export interface HeaderProps {
   currentTitle: string;
@@ -62,10 +67,21 @@ export const Header: React.FC<HeaderProps> = React.memo(
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+    const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
+    const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
 
     const handleGroupsSaveSuccess = () => {
       window.location.reload();
     };
+
+    useEffect(() => {
+      if (shouldShowWhatsNew()) {
+        const timer = setTimeout(() => {
+          setIsWhatsNewOpen(true);
+        }, 1200);
+        return () => clearTimeout(timer);
+      }
+    }, []);
 
     useEffect(() => {
       const handleOutsideClick = (e: MouseEvent) => {
@@ -345,6 +361,30 @@ export const Header: React.FC<HeaderProps> = React.memo(
                           <button
                             onClick={() => {
                               setDropdownOpen(false);
+                              setIsWhatsNewOpen(true);
+                            }}
+                            className="duration-250 flex w-full cursor-pointer items-center space-x-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-gray-300 transition-colors hover:bg-white/5 hover:text-white"
+                            data-focusable="true"
+                            tabIndex={-1}
+                          >
+                            <Sparkles className="h-4 w-4 text-sky-400" />
+                            <span>What's New</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setDropdownOpen(false);
+                              setIsFeedbackOpen(true);
+                            }}
+                            className="duration-250 flex w-full cursor-pointer items-center space-x-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-gray-300 transition-colors hover:bg-white/5 hover:text-white"
+                            data-focusable="true"
+                            tabIndex={-1}
+                          >
+                            <MessageSquarePlus className="h-4 w-4 text-purple-400" />
+                            <span>Feedback & Ideas</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setDropdownOpen(false);
                               setIsGroupModalOpen(true);
                             }}
                             className="duration-250 flex w-full cursor-pointer items-center space-x-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-gray-300 transition-colors hover:bg-white/5 hover:text-white"
@@ -430,6 +470,14 @@ export const Header: React.FC<HeaderProps> = React.memo(
         isOpen={isGroupModalOpen}
         onClose={() => setIsGroupModalOpen(false)}
         onSaveSuccess={handleGroupsSaveSuccess}
+      />
+      <WhatsNewModal
+        isOpen={isWhatsNewOpen}
+        onClose={() => setIsWhatsNewOpen(false)}
+      />
+      <FeedbackModal
+        isOpen={isFeedbackOpen}
+        onClose={() => setIsFeedbackOpen(false)}
       />
     </>
   );

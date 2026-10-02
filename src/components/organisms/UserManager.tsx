@@ -13,6 +13,7 @@ import {
   Monitor,
   Smartphone,
   Activity,
+  Mail,
 } from 'lucide-react';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import { useSocket } from '@/context/useSocket';
@@ -35,6 +36,7 @@ export default function UserManager() {
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [sendingInviteId, setSendingInviteId] = useState<number | null>(null);
 
   // Modal States
   const [showAddModal, setShowAddModal] = useState(false);
@@ -48,6 +50,7 @@ export default function UserManager() {
   const [isActive, setIsActive] = useState(true);
   const [allowAdult, setAllowAdult] = useState(false);
   const [password, setPassword] = useState('');
+  const [sendInvite, setSendInvite] = useState(true);
 
   // Confirmation Modal
   const [confirmDelete, setConfirmDelete] = useState<{
@@ -93,10 +96,11 @@ export default function UserManager() {
         isActive,
         allowAdult,
         password: password.trim() || undefined,
+        sendInvite,
       });
 
       if (response.data) {
-        toast.success(`User ${name} added successfully`);
+        toast.success(`User ${name} added successfully${sendInvite ? ' & invitation sent' : ''}`);
         setShowAddModal(false);
         // Reset form
         setEmail('');
@@ -105,11 +109,25 @@ export default function UserManager() {
         setIsActive(true);
         setAllowAdult(false);
         setPassword('');
+        setSendInvite(true);
         fetchUsers();
       }
     } catch (err) {
       const error = err as Error;
       toast.error(error.message || 'Failed to add user');
+    }
+  };
+
+  const handleSendInvite = async (user: UserRecord) => {
+    setSendingInviteId(user.id);
+    try {
+      await api.post(`/admin/users/${user.id}/invite`);
+      toast.success(`Invitation email sent to ${user.email}`);
+    } catch (err) {
+      const error = err as Error;
+      toast.error(error.message || 'Failed to send invitation');
+    } finally {
+      setSendingInviteId(null);
     }
   };
 
@@ -364,6 +382,18 @@ export default function UserManager() {
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end space-x-2">
                       <button
+                        onClick={() => handleSendInvite(user)}
+                        disabled={sendingInviteId === user.id}
+                        className="cursor-pointer rounded-lg border border-blue-900/30 bg-blue-950/30 p-2 text-blue-400 transition-colors hover:bg-blue-900/30 hover:text-blue-300 disabled:opacity-50"
+                        title="Send Invitation Email"
+                      >
+                        {sendingInviteId === user.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+                        ) : (
+                          <Mail className="h-4 w-4" />
+                        )}
+                      </button>
+                      <button
                         onClick={() => handleEditClick(user)}
                         className="cursor-pointer rounded-lg bg-gray-800 p-2 text-gray-300 transition-colors hover:bg-gray-700/80"
                         title="Edit User"
@@ -479,6 +509,22 @@ export default function UserManager() {
                     <option value="true">Allowed</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="flex items-center space-x-3 rounded-xl border border-blue-900/30 bg-blue-950/20 p-3">
+                <input
+                  type="checkbox"
+                  id="sendInviteCheckbox"
+                  checked={sendInvite}
+                  onChange={(e) => setSendInvite(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-700 bg-gray-900 text-blue-600 focus:ring-blue-500"
+                />
+                <label
+                  htmlFor="sendInviteCheckbox"
+                  className="cursor-pointer text-left text-xs font-medium text-blue-200"
+                >
+                  Send invitation email with login details to user
+                </label>
               </div>
 
               <div className="flex space-x-3 pt-4">

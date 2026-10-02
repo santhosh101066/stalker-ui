@@ -16,6 +16,10 @@ import {
   ArrowUp,
   ArrowDown,
   Upload,
+  Sparkles,
+  Loader2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   getCarouselSlides,
@@ -189,6 +193,55 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     return () => controller.abort();
   }, [activeTab, isAuthenticated]);
 
+  const [isCopied, setIsCopied] = useState(false);
+
+  const handleCopyAsText = async () => {
+    let text = '';
+    const isStalker = config.providerType === 'stalker';
+    const portStr = config.port && config.port !== '80' ? `:${config.port}` : '';
+    const pathStr = config.contextPath
+      ? config.contextPath.startsWith('/')
+        ? config.contextPath
+        : `/${config.contextPath}`
+      : '';
+    const fullUrl = config.hostname ? `http://${config.hostname}${portStr}${pathStr}` : '';
+
+    if (isStalker) {
+      const parts = [
+        fullUrl ? `URL: ${fullUrl}` : '',
+        config.mac ? `MAC: ${config.mac}` : '',
+        config.deviceId1 ? `Device ID 1: ${config.deviceId1}` : '',
+        config.deviceId2 ? `Device ID 2: ${config.deviceId2}` : '',
+        config.serialNumber ? `Serial Number: ${config.serialNumber}` : '',
+        config.signature ? `Signature: ${config.signature}` : '',
+        config.stbType ? `Model: ${config.stbType}` : '',
+      ].filter(Boolean);
+      text = parts.join('\n');
+    } else {
+      const parts = [
+        fullUrl ? `Server URL: ${fullUrl}` : '',
+        config.username ? `Username: ${config.username}` : '',
+        config.password ? `Password: ${config.password}` : '',
+      ].filter(Boolean);
+      text = parts.join('\n');
+    }
+
+    if (!text.trim()) {
+      toast.warn('No provider configuration values to copy.');
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setIsCopied(true);
+      toast.success('Provider config copied as text!');
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy config text:', err);
+      toast.error('Failed to copy to clipboard.');
+    }
+  };
+
   const handleImportClick = () => {
     setShowImportModal(true);
   };
@@ -197,6 +250,8 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     setShowImportModal(false);
     setImportText('');
   };
+
+  const [isAiParsing, setIsAiParsing] = useState(false);
 
   const handleParseAndApply = () => {
     const lines = importText.split('\n');
@@ -210,26 +265,73 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
           const pathSegments = url.pathname
             .split('/')
             .filter((segment) => segment !== '');
-          newConfig.contextPath =
-            pathSegments.length > 0 ? pathSegments[0] : '';
+          if (pathSegments.length > 0) {
+            newConfig.contextPath = pathSegments[0] === 'c' ? 'c' : pathSegments[0];
+          } else {
+            newConfig.contextPath = '';
+          }
         } catch (error) {
           console.error('Invalid URL in import text:', error);
           toast.error('Invalid URL detected. Please check the input.');
         }
-      } else if (line.toLowerCase().startsWith('mac-')) {
-        newConfig.mac = line.substring(line.indexOf('-') + 1).trim();
-      } else if (line.toLowerCase().startsWith('sn-')) {
-        newConfig.serialNumber = line.substring(line.indexOf('-') + 1).trim();
-      } else if (line.toLowerCase().startsWith('username=')) {
+      } else if (line.toLowerCase().startsWith('mac-') || line.toLowerCase().startsWith('mac=')) {
+        newConfig.mac = line.substring(line.indexOf(line.includes('-') ? '-' : '=') + 1).trim();
+      } else if (line.toLowerCase().startsWith('sn-') || line.toLowerCase().startsWith('sn=')) {
+        newConfig.serialNumber = line.substring(line.indexOf(line.includes('-') ? '-' : '=') + 1).trim();
+      } else if (line.toLowerCase().startsWith('username=') || line.toLowerCase().startsWith('user=')) {
         newConfig.username = line.split('=')[1].trim();
-      } else if (line.toLowerCase().startsWith('password=')) {
+      } else if (line.toLowerCase().startsWith('password=') || line.toLowerCase().startsWith('pass=')) {
         newConfig.password = line.split('=')[1].trim();
       }
     });
 
     setConfig((prev) => ({ ...prev, ...newConfig }));
-    toast.success('Configuration imported successfully!');
+    toast.success('Configuration parsed and applied!');
     handleModalClose();
+  };
+
+  const handleAiParseAndApply = async () => {
+    if (!importText.trim()) {
+      toast.error('Please paste config text to parse.');
+      return;
+    }
+
+    setIsAiParsing(true);
+    try {
+      const response = await api.post<{ success: boolean; config: Partial<Config> }>(
+        '/config/ai-parse',
+        { text: importText }
+      );
+
+      if (response.data?.success && response.data?.config) {
+        const extracted = response.data.config;
+        if (extracted.port !== undefined && extracted.port !== null) {
+          extracted.port = String(extracted.port);
+        } else if (extracted.hostname) {
+          extracted.port = '80';
+        }
+        if (typeof extracted.contextPath === 'string') {
+          let cp = extracted.contextPath.trim().replace(/^\/+|\/+$/g, '');
+          if (cp === 'stalker_portal/c' || cp.startsWith('stalker_portal')) {
+            cp = 'stalker_portal';
+          } else if (cp === 'c') {
+            cp = 'c';
+          }
+          extracted.contextPath = cp;
+        }
+        setConfig((prev) => ({ ...prev, ...extracted }));
+        toast.success('Configuration parsed and applied successfully!');
+        handleModalClose();
+        return;
+      }
+      throw new Error('Could not parse configuration');
+    } catch (err: any) {
+      console.warn('AI parsing error, falling back to local parser:', err);
+      // Fallback directly to regex parsing seamlessly
+      handleParseAndApply();
+    } finally {
+      setIsAiParsing(false);
+    }
   };
 
   const loadGroups = async (signal?: AbortSignal) => {
@@ -556,13 +658,34 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                           Connection Details
                         </h3>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleImportClick}
-                        className="text-xs font-bold text-blue-400 hover:underline"
-                      >
-                        Import URL
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleCopyAsText}
+                          className="flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs font-bold text-blue-400 transition-all hover:bg-blue-500/20 hover:text-blue-300 active:scale-95"
+                          title="Copy provider settings as plain text"
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check size={14} className="text-emerald-400" />
+                              <span className="text-emerald-400">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={14} />
+                              <span>Copy as Text</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleImportClick}
+                          className="flex items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-xs font-bold text-purple-400 transition-all hover:bg-purple-500/20 hover:text-purple-300 active:scale-95"
+                        >
+                          <Sparkles size={14} />
+                          <span>AI Import Config</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="space-y-5">
@@ -1010,38 +1133,72 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
       {showImportModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="animate-in zoom-in-95 w-full max-w-lg rounded-3xl border border-gray-800 bg-[#0f111a] p-6 shadow-2xl duration-200">
-            <div className="mb-6 flex items-center justify-between">
-              <h2 className="text-xl font-black text-white">
-                Import Config Text
-              </h2>
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-purple-600 to-blue-500 shadow-lg shadow-purple-500/20">
+                  <Sparkles size={18} className="text-white" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-white">
+                    Import Config Text
+                  </h2>
+                  <p className="text-xs text-gray-400">
+                    Paste raw portal or IPTV details to automatically fill fields
+                  </p>
+                </div>
+              </div>
               <button
                 onClick={handleModalClose}
-                className="text-gray-500 hover:text-white"
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-800 hover:text-white"
               >
                 <X size={20} />
               </button>
             </div>
+
             <textarea
-              className="custom-scrollbar h-48 w-full rounded-xl border border-gray-800 bg-gray-950 p-4 font-mono text-xs text-gray-300 outline-none transition-all focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              placeholder="Paste content with http://..., mac-..., username=..., password=..."
+              className="custom-scrollbar h-52 w-full rounded-2xl border border-gray-800 bg-gray-950 p-4 font-mono text-xs text-gray-300 outline-none transition-all focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              placeholder={`Paste any raw IPTV configuration, portal info, or dump:\n\nExample 1 (Stalker):\nhttp://example.com:8080/c/\n00:1A:79:XX:XX:XX\n\nExample 2 (Xtream):\nhttp://example.com:8080\nuser=myuser\npass=mypass`}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               autoFocus
             ></textarea>
-            <div className="mt-6 flex justify-end gap-3">
+
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-gray-800/80 pt-4">
               <button
                 type="button"
                 onClick={handleModalClose}
-                className="rounded-xl px-4 py-2 text-sm font-bold text-gray-400 transition-colors hover:text-white"
+                disabled={isAiParsing}
+                className="rounded-xl px-4 py-2.5 text-sm font-bold text-gray-400 transition-colors hover:text-white disabled:opacity-50"
               >
                 Cancel
               </button>
+              
               <button
                 type="button"
                 onClick={handleParseAndApply}
-                className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:bg-blue-500"
+                disabled={isAiParsing}
+                className="rounded-xl border border-gray-800 bg-gray-900 px-4 py-2.5 text-sm font-bold text-gray-300 transition-all hover:bg-gray-800 active:scale-95 disabled:opacity-50"
               >
-                Parse & Apply
+                Classic Parse
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAiParseAndApply}
+                disabled={isAiParsing}
+                className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-black text-white shadow-lg shadow-purple-500/25 transition-all hover:-translate-y-0.5 hover:shadow-purple-500/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isAiParsing ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Parsing...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={16} />
+                    AI Parse & Apply
+                  </>
+                )}
               </button>
             </div>
           </div>

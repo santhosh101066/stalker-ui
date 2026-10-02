@@ -32,7 +32,6 @@ import {
   getChannels,
   type CarouselSlide,
   deleteUserProgress,
-  getUserProgress,
 } from '@/services/services';
 
 function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
@@ -87,6 +86,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     progressRecords,
     providerKey,
     setCwRefreshKey,
+    loadEpgData,
   } = useMediaLibrary(isVideoPlaying);
 
   const {
@@ -145,18 +145,14 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           setConfirmModal((prev) => ({ ...prev, isOpen: false }));
           try {
             await deleteUserProgress(item.id);
-            const records = await getUserProgress();
-            for (const record of records) {
-              const entry = record.meta;
-              if (
-                entry &&
-                (entry.id === item.id ||
-                  entry.itemId === item.id ||
-                  entry.mediaId === item.id ||
-                  record.mediaId === item.id)
-              ) {
-                await deleteUserProgress(record.mediaId);
-              }
+            if (item.series_id) {
+              await deleteUserProgress(item.series_id);
+            }
+            if ((item as any).playbackFileId) {
+              await deleteUserProgress((item as any).playbackFileId);
+            }
+            if ((item as any).dbMediaId) {
+              await deleteUserProgress((item as any).dbMediaId);
             }
             toast.success('Removed watch history for this item.');
             setCwRefreshKey((prev) => prev + 1);
@@ -213,10 +209,24 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     }
   }, [isTizen]);
 
+  const detailScrollPositionRef = React.useRef<number | null>(null);
+
   React.useEffect(() => {
     if (detailItem) {
+      if (detailItem.tv_genre_id || contentType === 'tv') {
+        loadEpgData();
+      }
+      detailScrollPositionRef.current =
+        window.scrollY || document.documentElement.scrollTop;
       window.history.pushState({ modal: 'detail' }, '');
       detailHistoryPushed.current = true;
+    } else if (detailScrollPositionRef.current !== null) {
+      const savedY = detailScrollPositionRef.current;
+      detailScrollPositionRef.current = null;
+      // Restore the exact page scroll position seamlessly
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior });
+      });
     }
   }, [detailItem]);
 
@@ -414,6 +424,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               onChannelSelect={handleItemClick}
               onEpisodeSelect={startPlayback}
               onLoadMoreEpisodes={async () => handlePageChange(1)}
+              onEnsureEpg={loadEpgData}
               epgData={epgData}
               channelGroups={channelGroups}
               favorites={favorites}
