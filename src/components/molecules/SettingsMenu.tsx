@@ -4,6 +4,7 @@ import {
   useVideoQualityOptions,
   useAudioOptions,
   useCaptionOptions,
+  useMediaState,
   GoogleCastButton,
   AirPlayButton,
 } from '@vidstack/react';
@@ -25,20 +26,17 @@ export const SettingsMenu = React.memo(() => {
   const qualities = useVideoQualityOptions({ auto: true, sort: 'ascending' });
   const audioOptions = useAudioOptions();
   const rawCaptionOptions = useCaptionOptions();
+  const activeTextTrack = useMediaState('textTrack');
+
   const captionOptions = React.useMemo(() => {
     const seen = new Set<string>();
-    const filtered = rawCaptionOptions.filter((opt) => {
+    return rawCaptionOptions.filter((opt) => {
       const key = `${opt.value}-${opt.label}`;
       if (!seen.has(key)) {
         seen.add(key);
         return true;
       }
       return false;
-    });
-
-    return Object.assign(filtered, {
-      selectedValue: rawCaptionOptions.selectedValue,
-      disabled: rawCaptionOptions.disabled,
     });
   }, [rawCaptionOptions]);
 
@@ -127,7 +125,7 @@ export const SettingsMenu = React.memo(() => {
             <span>Captions</span>
             <div className="flex items-center text-gray-400">
               <span className="mr-1 text-xs">
-                {captionOptions.selectedValue === 'off' ? 'Off' : 'On'}
+                {activeTextTrack ? (activeTextTrack.label || 'On') : 'Off'}
               </span>
               <ChevronRightIcon className="h-4 w-4" />
             </div>
@@ -223,24 +221,30 @@ export const SettingsMenu = React.memo(() => {
             <ChevronLeftIcon className="mr-1 h-4 w-4" />
             <span>Back</span>
           </button>
-          {captionOptions.map(({ label, value, select }) => (
-            <button
-              key={value}
-              data-focusable="true"
-              data-control="settings-item"
-              onClick={() => {
-                select();
-                setIsSettingsMenuOpen(false);
-                setFocusedIndex(0);
-              }}
-              className={`flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${captionOptions.selectedValue === value ? 'text-blue-400' : ''}`}
-            >
-              <span>{label}</span>
-              {captionOptions.selectedValue === value && (
-                <CheckIcon className="h-4 w-4" />
-              )}
-            </button>
-          ))}
+          {captionOptions.map(({ label, value, select, track }) => {
+            const isSelected = track
+              ? activeTextTrack === track || activeTextTrack?.label?.toLowerCase() === value
+              : !activeTextTrack;
+
+            return (
+              <button
+                key={value}
+                data-focusable="true"
+                data-control="settings-item"
+                onClick={() => {
+                  select();
+                  setIsSettingsMenuOpen(false);
+                  setFocusedIndex(0);
+                }}
+                className={`flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${isSelected ? 'text-blue-400' : ''}`}
+              >
+                <span>{label}</span>
+                {isSelected && (
+                  <CheckIcon className="h-4 w-4" />
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 

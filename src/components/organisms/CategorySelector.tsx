@@ -109,6 +109,38 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     );
   }, [sortedCategories, searchQuery]);
 
+  const validFilteredCategories = useMemo(() => {
+    return filteredCategories.filter((cat) => cat.id !== '*');
+  }, [filteredCategories]);
+
+  const allFilteredArePinned = useMemo(() => {
+    if (validFilteredCategories.length === 0) return false;
+    return validFilteredCategories.every((cat) => pinnedIds.includes(cat.id));
+  }, [validFilteredCategories, pinnedIds]);
+
+  // Bulk pin / unpin all filtered categories
+  const handleTogglePinAllFiltered = async () => {
+    if (validFilteredCategories.length === 0) return;
+
+    let newPinned: string[];
+    const currentPinnedRecord = user?.preferences?.pinnedCategories || {};
+
+    if (allFilteredArePinned) {
+      const filteredIdSet = new Set(validFilteredCategories.map((c) => c.id));
+      newPinned = pinnedIds.filter((id) => !filteredIdSet.has(id));
+    } else {
+      const filteredIds = validFilteredCategories.map((c) => c.id);
+      newPinned = Array.from(new Set([...pinnedIds, ...filteredIds]));
+    }
+
+    await updatePreferences({
+      pinnedCategories: {
+        ...currentPinnedRecord,
+        [key]: newPinned,
+      },
+    });
+  };
+
   // Toggle pinning a category
   const handleTogglePin = async (e: React.MouseEvent, catId: string) => {
     e.stopPropagation();
@@ -293,24 +325,63 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
               </div>
             </div>
 
-            {/* Search Box */}
-            <div className="relative">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search categories..."
-                data-focusable="true"
-                data-default-focus="true"
-                className="hover:border-gray-750 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 [&.focused]:border-blue-500 [&.focused]:ring-1 [&.focused]:ring-blue-500"
-                autoFocus
-              />
-              {searchQuery && (
+            {/* Search Box & Bulk Actions */}
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="relative flex-grow">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search categories..."
+                  data-focusable="true"
+                  data-default-focus="true"
+                  className="hover:border-gray-750 w-full rounded-xl border border-gray-800 bg-gray-950 px-4 py-3 text-sm text-white outline-none focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 [&.focused]:border-blue-500 [&.focused]:ring-1 [&.focused]:ring-blue-500"
+                  autoFocus
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-3 text-xs text-gray-500 hover:text-gray-300"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              {validFilteredCategories.length > 0 && (
                 <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-3 text-gray-500 hover:text-gray-300"
+                  onClick={handleTogglePinAllFiltered}
+                  data-focusable="true"
+                  title={
+                    allFilteredArePinned
+                      ? 'Unpin all visible categories'
+                      : 'Pin all visible categories'
+                  }
+                  className={`flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold transition-all outline-none sm:text-sm ${
+                    allFilteredArePinned
+                      ? 'border border-sky-400/50 bg-sky-500/20 text-sky-300 hover:bg-sky-500/30'
+                      : 'border border-blue-600/60 bg-blue-600/20 text-blue-300 hover:bg-blue-600/30 hover:text-white'
+                  } focus:ring-2 focus:ring-blue-400 [&.focused]:ring-2 [&.focused]:ring-blue-400`}
                 >
-                  Clear
+                  <svg
+                    className="h-4 w-4"
+                    fill={allFilteredArePinned ? 'currentColor' : 'none'}
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"
+                    />
+                    <circle cx="12" cy="10.5" r="2.5" />
+                  </svg>
+                  <span>
+                    {allFilteredArePinned
+                      ? `Unpin All (${validFilteredCategories.length})`
+                      : `Add All (${validFilteredCategories.length})`}
+                  </span>
                 </button>
               )}
             </div>

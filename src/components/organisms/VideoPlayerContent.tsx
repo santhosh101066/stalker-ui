@@ -11,8 +11,10 @@ import {
   MediaPlayer,
   MediaProvider,
   Captions,
+  Track,
   useMediaRemote,
   useCaptionOptions,
+  useMediaState,
   type PlayerSrc,
 } from '@vidstack/react';
 import '@vidstack/react/player/styles/base.css';
@@ -32,12 +34,13 @@ import '@/components/organisms/VideoPlayerContent.css';
  */
 const AutoEnableCaptions = React.memo(() => {
   const captionOptions = useCaptionOptions();
+  const textTrack = useMediaState('textTrack');
 
   useEffect(() => {
     if (!captionOptions || captionOptions.length <= 1) return;
 
     // If a subtitle track is already active (not 'off'), do nothing
-    if (captionOptions.selectedValue && captionOptions.selectedValue !== 'off') {
+    if (textTrack) {
       return;
     }
 
@@ -57,7 +60,7 @@ const AutoEnableCaptions = React.memo(() => {
       );
       preferredOption.select();
     }
-  }, [captionOptions]);
+  }, [captionOptions, textTrack]);
 
   return null;
 });
@@ -879,22 +882,22 @@ const VideoPlayerContent: React.FC = () => {
         >
           <MediaProvider>
             {item?.subtitles?.map((sub: any, index: number) => (
-              <track
+              <Track
                 key={`item-sub-${itemId || mediaId || ''}-${sub.url}-${index}`}
                 src={sub.url}
                 kind="subtitles"
                 label={sub.language}
-                srcLang={sub.langCode}
+                lang={sub.langCode}
                 default={index === 0}
               />
             ))}
             {subtitles?.map((sub: any, index: number) => (
-              <track
+              <Track
                 key={`dynamic-sub-${itemId || mediaId || ''}-${sub.id}-${sub.src}-${index}`}
                 src={sub.src}
                 kind="subtitles"
                 label={sub.label}
-                srcLang={sub.srclang}
+                lang={sub.srclang}
                 default={index === 0}
               />
             ))}
