@@ -194,7 +194,15 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const [activeSettingsMenu, setActiveSettingsMenu] = useState<
-    'main' | 'quality' | 'audio' | 'subtitles' | 'cast'
+    | 'main'
+    | 'quality'
+    | 'audio'
+    | 'subtitles'
+    | 'subtitles_style'
+    | 'subtitles_size'
+    | 'subtitles_color'
+    | 'subtitles_bg'
+    | 'cast'
   >('main');
 
   // --- Live TV States ---

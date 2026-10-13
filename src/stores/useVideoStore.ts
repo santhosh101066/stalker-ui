@@ -23,7 +23,16 @@ export interface VideoState {
   seekOverlay: SeekOverlayData | null;
   fitMode: VideoFitMode;
   isSettingsMenuOpen: boolean;
-  activeSettingsMenu: 'main' | 'quality' | 'audio' | 'subtitles' | 'cast';
+  activeSettingsMenu:
+    | 'main'
+    | 'quality'
+    | 'audio'
+    | 'subtitles'
+    | 'subtitles_style'
+    | 'subtitles_size'
+    | 'subtitles_color'
+    | 'subtitles_bg'
+    | 'cast';
   showSettingsButton: boolean;
   showNextEpisodeButton: boolean;
 
@@ -72,7 +81,18 @@ export interface VideoState {
   setShowEpisodeList: (v: boolean) => void;
   setShowNextEpisodeButton: (v: boolean) => void;
   setIsSettingsMenuOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
-  setActiveSettingsMenu: (menu: 'main' | 'quality' | 'audio' | 'subtitles' | 'cast') => void;
+  setActiveSettingsMenu: (
+    menu:
+      | 'main'
+      | 'quality'
+      | 'audio'
+      | 'subtitles'
+      | 'subtitles_style'
+      | 'subtitles_size'
+      | 'subtitles_color'
+      | 'subtitles_bg'
+      | 'cast'
+  ) => void;
   setFitMode: (fitMode: VideoFitMode) => void;
   setUseProxy: (v: boolean) => void;
   setCopied: (v: boolean) => void;

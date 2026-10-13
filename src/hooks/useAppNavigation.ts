@@ -238,16 +238,40 @@ export function useAppNavigation(
               contentType === 'movie'
                 ? 'movie'
                 : 'series';
-            const fetchEpisodes =
+            const primaryFetcher =
               effectiveContentType === 'movie' ? getMedia : getSeries;
+            const fallbackFetcher =
+              effectiveContentType === 'movie' ? getSeries : getMedia;
 
-            const res = await fetchEpisodes({
-              movieId: effectiveMovieId,
-              seasonId: effectiveSeasonId,
-              episodeId: effectiveEpisodeId,
-              category: '*',
-            });
-            const episodeFiles = res.data;
+            let res;
+            try {
+              res = await primaryFetcher({
+                movieId: effectiveMovieId,
+                seasonId: effectiveSeasonId,
+                episodeId: effectiveEpisodeId,
+                category: '*',
+              });
+            } catch (primaryErr) {
+              console.warn(
+                `Primary episode fetcher (${effectiveContentType}) failed, trying fallback:`,
+                primaryErr
+              );
+            }
+
+            if (!res?.data?.length) {
+              try {
+                res = await fallbackFetcher({
+                  movieId: effectiveMovieId,
+                  seasonId: effectiveSeasonId,
+                  episodeId: effectiveEpisodeId,
+                  category: '*',
+                });
+              } catch (fallbackErr) {
+                console.warn('Fallback episode fetcher also failed:', fallbackErr);
+              }
+            }
+
+            const episodeFiles = res?.data;
 
             if (!episodeFiles?.length)
               throw new Error('No episode files returned.');
@@ -291,10 +315,29 @@ export function useAppNavigation(
 
         if (isInsideMovieCategory || item.is_playable_movie) {
           try {
-            // Standalone movie: directly resolve stream URL with item and its cmd
+            // For movies with has_files flag or when direct stream resolution fails,
+            // query the child video file record first to obtain the authentic full movie stream.
+            let movieToPlay = item;
+            if ((item as any).has_files === 1 || (item as any).has_files === '1' || (item as any).has_files === true) {
+              try {
+                const res = await getMedia({
+                  movieId: item.id,
+                  category: context.category || '*',
+                });
+                if (res.data?.length) {
+                  const movieFile = res.data[0];
+                  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                  const { id, cmd, ...filteredItem } = item;
+                  movieToPlay = { ...movieFile, ...filteredItem };
+                }
+              } catch (fileErr) {
+                console.warn('Failed to query child movie file for has_files item, trying parent:', fileErr);
+              }
+            }
+
             try {
-              const { raw, proxied } = await resolveStreamUrl(item, isPortal);
-              openPlayer(item as any, raw, proxied, resolvedResumeTime);
+              const { raw, proxied } = await resolveStreamUrl(movieToPlay, isPortal);
+              openPlayer(movieToPlay as any, raw, proxied, resolvedResumeTime);
               return;
             } catch (directErr) {
               console.warn(

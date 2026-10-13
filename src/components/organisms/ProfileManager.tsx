@@ -21,6 +21,7 @@ type ConfigProfile = {
     proxy: boolean;
     tokens: string[];
     playCensored: boolean;
+    nativeCmd?: boolean;
     providerType?: 'stalker' | 'xtream';
     authType?: 'credentials' | 'mac';
     signature?: string;

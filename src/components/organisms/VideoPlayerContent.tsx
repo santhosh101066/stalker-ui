@@ -37,6 +37,12 @@ const AutoEnableCaptions = React.memo(() => {
   const textTrack = useMediaState('textTrack');
 
   useEffect(() => {
+    // If user has explicitly turned captions off previously, respect that preference
+    const userPref = localStorage.getItem('stalker_captions_enabled');
+    if (userPref === 'false') {
+      return;
+    }
+
     if (!captionOptions || captionOptions.length <= 1) return;
 
     // If a subtitle track is already active (not 'off'), do nothing
@@ -157,6 +163,40 @@ const VideoPlayerContent: React.FC = () => {
   const lastTapReleaseTimeRef = useRef<number>(0);
   const singleTapTimeoutRef = useRef<any>(null);
   const speedBannerRef = useRef<HTMLDivElement>(null);
+  const [captionSize, setCaptionSize] = useState<string>(() => localStorage.getItem('stalker_caption_size') || 'normal');
+  const [captionColor, setCaptionColor] = useState<string>(() => localStorage.getItem('stalker_caption_color') || '#ffffff');
+  const [captionBg, setCaptionBg] = useState<string>(() => localStorage.getItem('stalker_caption_bg') || 'rgba(0, 0, 0, 0.75)');
+
+  useEffect(() => {
+    const handleStyleChange = () => {
+      setCaptionSize(localStorage.getItem('stalker_caption_size') || 'normal');
+      setCaptionColor(localStorage.getItem('stalker_caption_color') || '#ffffff');
+      setCaptionBg(localStorage.getItem('stalker_caption_bg') || 'rgba(0, 0, 0, 0.75)');
+    };
+    window.addEventListener('stalker_caption_style_changed', handleStyleChange);
+    return () => {
+      window.removeEventListener('stalker_caption_style_changed', handleStyleChange);
+    };
+  }, []);
+
+  const captionSizePx = useMemo(() => {
+    if (!captionSize) return '13px';
+    if (/^\d+(px)?$/.test(captionSize)) {
+      const num = parseInt(captionSize, 10);
+      return `${Math.min(Math.max(num, 8), 48)}px`;
+    }
+    switch (captionSize) {
+      case 'small':
+        return '11px';
+      case 'large':
+        return '18px';
+      case 'extra-large':
+        return '24px';
+      case 'normal':
+      default:
+        return '13px';
+    }
+  }, [captionSize]);
 
   // Detect pointer vs keyboard usage to hide focus highlights on touch/click
   useEffect(() => {
@@ -869,7 +909,14 @@ const VideoPlayerContent: React.FC = () => {
       className="h-[100dvh] w-full bg-black"
       data-focusable="true"
       tabIndex={-1}
-      style={{ '--video-fit-mode': fitMode } as React.CSSProperties}
+      style={
+        {
+          '--video-fit-mode': fitMode,
+          '--caption-size': captionSizePx,
+          '--caption-color': captionColor,
+          '--caption-bg': captionBg,
+        } as React.CSSProperties
+      }
     >
       <div
         ref={playerContainerRef}

@@ -65,6 +65,7 @@ type Config = {
   proxy: boolean;
   tokens: string[];
   playCensored: boolean;
+  nativeCmd?: boolean;
   providerType: 'stalker' | 'xtream';
   authType?: 'credentials' | 'mac';
   username?: string;
@@ -104,6 +105,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     proxy: false,
     tokens: [],
     playCensored: false,
+    nativeCmd: false,
     providerType: 'stalker',
     username: '',
     password: '',
@@ -232,7 +234,21 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     }
 
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        const successful = document.execCommand('copy');
+        document.body.removeChild(textArea);
+        if (!successful) throw new Error('execCommand copy failed');
+      }
       setIsCopied(true);
       toast.success('Provider config copied as text!');
       setTimeout(() => setIsCopied(false), 2000);
@@ -256,12 +272,20 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
   const handleParseAndApply = () => {
     const lines = importText.split('\n');
     const newConfig: Partial<Config> = {};
-    lines.forEach((line) => {
-      if (line.includes('http')) {
+    lines.forEach((rawLine) => {
+      const line = rawLine.trim();
+      if (!line) return;
+
+      const lower = line.toLowerCase();
+
+      // Check for URL
+      if (line.includes('http://') || line.includes('https://')) {
         try {
-          const url = new URL(line.trim());
+          const match = line.match(/https?:\/\/[^\s]+/i);
+          const urlStr = match ? match[0] : line;
+          const url = new URL(urlStr);
           newConfig.hostname = url.hostname;
-          newConfig.port = url.port || '80';
+          newConfig.port = url.port || (url.protocol === 'https:' ? '443' : '80');
           const pathSegments = url.pathname
             .split('/')
             .filter((segment) => segment !== '');
@@ -274,14 +298,26 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
           console.error('Invalid URL in import text:', error);
           toast.error('Invalid URL detected. Please check the input.');
         }
-      } else if (line.toLowerCase().startsWith('mac-') || line.toLowerCase().startsWith('mac=')) {
-        newConfig.mac = line.substring(line.indexOf(line.includes('-') ? '-' : '=') + 1).trim();
-      } else if (line.toLowerCase().startsWith('sn-') || line.toLowerCase().startsWith('sn=')) {
-        newConfig.serialNumber = line.substring(line.indexOf(line.includes('-') ? '-' : '=') + 1).trim();
-      } else if (line.toLowerCase().startsWith('username=') || line.toLowerCase().startsWith('user=')) {
-        newConfig.username = line.split('=')[1].trim();
-      } else if (line.toLowerCase().startsWith('password=') || line.toLowerCase().startsWith('pass=')) {
-        newConfig.password = line.split('=')[1].trim();
+      } else if (lower.startsWith('device id 1') || lower.startsWith('deviceid1') || lower.startsWith('device_id1') || lower.startsWith('device_id_1') || lower.startsWith('device id: 1') || lower.startsWith('device 1')) {
+        const val = line.substring(line.indexOf(line.includes(':') ? ':' : line.includes('=') ? '=' : line.includes('-') ? '-' : '1') + 1).replace(/^[:=\-\s]+/, '').trim();
+        if (val) newConfig.deviceId1 = val;
+      } else if (lower.startsWith('device id 2') || lower.startsWith('deviceid2') || lower.startsWith('device_id2') || lower.startsWith('device_id_2') || lower.startsWith('device id: 2') || lower.startsWith('device 2')) {
+        const val = line.substring(line.indexOf(line.includes(':') ? ':' : line.includes('=') ? '=' : line.includes('-') ? '-' : '2') + 1).replace(/^[:=\-\s]+/, '').trim();
+        if (val) newConfig.deviceId2 = val;
+      } else if (lower.startsWith('mac:') || lower.startsWith('mac-') || lower.startsWith('mac=')) {
+        newConfig.mac = line.substring(line.search(/[:=-]/) + 1).trim();
+      } else if (/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/.test(line)) {
+        newConfig.mac = line;
+      } else if (lower.startsWith('serial number:') || lower.startsWith('serial number=') || lower.startsWith('serial:') || lower.startsWith('sn:') || lower.startsWith('sn-') || lower.startsWith('sn=')) {
+        newConfig.serialNumber = line.substring(line.search(/[:=-]/) + 1).trim();
+      } else if (lower.startsWith('signature:') || lower.startsWith('signature=')) {
+        newConfig.signature = line.substring(line.search(/[:=]/) + 1).trim();
+      } else if (lower.startsWith('model:') || lower.startsWith('stb:') || lower.startsWith('stbtype:') || lower.startsWith('model=')) {
+        newConfig.stbType = line.substring(line.search(/[:=]/) + 1).trim();
+      } else if (lower.startsWith('username:') || lower.startsWith('username=') || lower.startsWith('user:') || lower.startsWith('user=')) {
+        newConfig.username = line.substring(line.search(/[:=]/) + 1).trim();
+      } else if (lower.startsWith('password:') || lower.startsWith('password=') || lower.startsWith('pass:') || lower.startsWith('pass=')) {
+        newConfig.password = line.substring(line.search(/[:=]/) + 1).trim();
       }
     });
 
@@ -355,6 +391,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
         groups: Array.isArray(data.groups) ? data.groups : [],
         proxy: !!data.proxy,
         playCensored: !!data.playCensored,
+        nativeCmd: !!data.nativeCmd,
         tokens: Array.isArray(data.tokens) ? data.tokens : [],
         providerType: data.providerType || 'stalker',
       }));
@@ -774,6 +811,18 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                           />
                           <span className="text-sm font-bold text-gray-300">
                             Adult Content
+                          </span>
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-3">
+                          <input
+                            type="checkbox"
+                            name="nativeCmd"
+                            checked={!!config.nativeCmd}
+                            onChange={handleInputChange}
+                            className="h-4 w-4 rounded border-gray-700 bg-gray-800 text-green-600"
+                          />
+                          <span className="text-sm font-bold text-gray-300">
+                            Native CMD (Use provider stream cmd directly)
                           </span>
                         </label>
                       </div>

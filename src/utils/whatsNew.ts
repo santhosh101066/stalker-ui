@@ -1,4 +1,4 @@
-export const CURRENT_APP_VERSION = '2.5.0';
+export const CURRENT_APP_VERSION = '2.6.0';
 export const STORAGE_KEY = 'stalker_whats_new_version';
 
 export function shouldShowWhatsNew(): boolean {

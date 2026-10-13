@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import {
   Sparkles,
   Play,
-  RotateCcw,
   Gauge,
   Subtitles,
   FolderPlus,
@@ -49,39 +48,39 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const features = [
     {
-      icon: <Play className="h-5 w-5 text-blue-400" />,
-      tag: 'New',
-      tagColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-      title: 'Centered Touch & Dynamic Seek Controls',
-      desc: 'Intuitive YouTube-style center play/pause with progressive multi-tap seeking (10s, 30s, 60s, 3m) and direct touch responsiveness.',
-    },
-    {
-      icon: <Gauge className="h-5 w-5 text-amber-400" />,
-      tag: 'New',
-      tagColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-      title: 'Press & Hold for 2x Speed',
-      desc: 'Easily speed through scenes by pressing and holding anywhere on the video player for instant 2x fast playback.',
-    },
-    {
-      icon: <RotateCcw className="h-5 w-5 text-emerald-400" />,
-      tag: 'Improved',
-      tagColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-      title: 'Scroll Position Memory & Seamless Browse',
-      desc: 'Closing movie and series details instantly restores your exact browsing scroll position so you never lose your spot.',
-    },
-    {
       icon: <Subtitles className="h-5 w-5 text-sky-400" />,
-      tag: 'Improved',
+      tag: 'New',
       tagColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
-      title: 'Smart Subtitles & Audio Engine',
-      desc: 'Subtitles activate automatically on playback with live status badges, fast subtitle synchronization, and custom font sizing.',
+      title: 'Full Caption Appearance & Custom Sizing',
+      desc: 'Customize subtitles in Settings -> Captions with fine-grained custom size slider/steppers (9px - 36px), preset sizes, vibrant colors (White, Yellow, Cyan, Green, Orange), and selectable background styles.',
+    },
+    {
+      icon: <Sparkles className="h-5 w-5 text-blue-400" />,
+      tag: 'Improved',
+      tagColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
+      title: 'Mobile Subtitle & Screen Flicker Fixes',
+      desc: 'Eliminated video canvas flickering and screen dimming when subtitles appear on mobile browsers, with reliable caption toggle-off persistence.',
     },
     {
       icon: <FolderPlus className="h-5 w-5 text-purple-400" />,
       tag: 'Improved',
       tagColor: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
-      title: 'Personalized Favorites & Category Customization',
-      desc: 'Pin your favorite genres to the top navigation bar with one click and manage Continue Watching effortlessly.',
+      title: 'Flexible Movie & Series Episode Handling',
+      desc: 'Smart cross-category fallback ensures series categorized under Movies or multi-part titles play all seasons and episodes seamlessly.',
+    },
+    {
+      icon: <Play className="h-5 w-5 text-emerald-400" />,
+      tag: 'Improved',
+      tagColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+      title: 'Universal Config Import & Copy Support',
+      desc: 'Classic config paste now auto-detects Device ID 1 & 2 alongside MAC and credentials, with robust clipboard copy fallback across all mobile & TV browsers.',
+    },
+    {
+      icon: <Gauge className="h-5 w-5 text-amber-400" />,
+      tag: 'Feature',
+      tagColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+      title: 'Press & Hold for 2x Speed',
+      desc: 'Easily speed through scenes by pressing and holding anywhere on the video player for instant 2x fast playback.',
     },
   ];
 

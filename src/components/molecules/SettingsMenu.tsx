@@ -76,7 +76,17 @@ export const SettingsMenu = React.memo(() => {
       if (e.keyCode === 10009 || e.keyCode === 27) {
         e.preventDefault();
         e.stopPropagation();
-        if (activeSettingsMenu !== 'main') {
+        if (
+          activeSettingsMenu === 'subtitles_size' ||
+          activeSettingsMenu === 'subtitles_color' ||
+          activeSettingsMenu === 'subtitles_bg'
+        ) {
+          setActiveSettingsMenu('subtitles_style');
+          setFocusedIndex(0);
+        } else if (activeSettingsMenu === 'subtitles_style') {
+          setActiveSettingsMenu('subtitles');
+          setFocusedIndex(0);
+        } else if (activeSettingsMenu !== 'main') {
           setActiveSettingsMenu('main');
           setFocusedIndex(0);
         } else {
@@ -94,10 +104,37 @@ export const SettingsMenu = React.memo(() => {
 
   // Helper function to handle menu changes smoothly
   const handleMenuChange = (
-    menuName: 'main' | 'quality' | 'audio' | 'subtitles' | 'cast'
+    menuName:
+      | 'main'
+      | 'quality'
+      | 'audio'
+      | 'subtitles'
+      | 'subtitles_style'
+      | 'subtitles_size'
+      | 'subtitles_color'
+      | 'subtitles_bg'
+      | 'cast'
   ) => {
     setActiveSettingsMenu(menuName);
     setFocusedIndex(0);
+  };
+
+  const [currentCaptionSize, setCurrentCaptionSize] = React.useState<string>(
+    () => localStorage.getItem('stalker_caption_size') || 'normal'
+  );
+  const [currentCaptionColor, setCurrentCaptionColor] = React.useState<string>(
+    () => localStorage.getItem('stalker_caption_color') || '#ffffff'
+  );
+  const [currentCaptionBg, setCurrentCaptionBg] = React.useState<string>(
+    () => localStorage.getItem('stalker_caption_bg') || 'rgba(0, 0, 0, 0.75)'
+  );
+
+  const saveCaptionPref = (key: string, val: string) => {
+    localStorage.setItem(key, val);
+    if (key === 'stalker_caption_size') setCurrentCaptionSize(val);
+    if (key === 'stalker_caption_color') setCurrentCaptionColor(val);
+    if (key === 'stalker_caption_bg') setCurrentCaptionBg(val);
+    window.dispatchEvent(new Event('stalker_caption_style_changed'));
   };
 
   if (!isSettingsMenuOpen) return null;
@@ -246,6 +283,18 @@ export const SettingsMenu = React.memo(() => {
             <ChevronLeftIcon className="mr-1 h-4 w-4" />
             <span>Back</span>
           </button>
+
+          {/* Subtitle Customization Appearance Button */}
+          <button
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => handleMenuChange('subtitles_style')}
+            className="mb-2 flex items-center justify-between rounded bg-white/5 px-3 py-2 text-left font-medium text-blue-400 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <span>Caption Style</span>
+            <ChevronRightIcon className="h-4 w-4" />
+          </button>
+
           {captionOptions.map(({ label, value, select, track }) => {
             const isSelected = track
               ? activeTextTrack === track || activeTextTrack?.label?.toLowerCase() === value
@@ -257,6 +306,11 @@ export const SettingsMenu = React.memo(() => {
                 data-focusable="true"
                 data-control="settings-item"
                 onClick={() => {
+                  if (value === 'off' || !track) {
+                    localStorage.setItem('stalker_captions_enabled', 'false');
+                  } else {
+                    localStorage.setItem('stalker_captions_enabled', 'true');
+                  }
                   select();
                   setIsSettingsMenuOpen(false);
                   setFocusedIndex(0);
@@ -270,6 +324,288 @@ export const SettingsMenu = React.memo(() => {
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* CAPTION STYLE MAIN SUBMENU */}
+      {activeSettingsMenu === 'subtitles_style' && (
+        <div className="flex max-h-[250px] flex-col space-y-1 overflow-y-auto overflow-x-hidden">
+          <button
+            data-focusable="true"
+            data-control="settings-back"
+            onClick={() => handleMenuChange('subtitles')}
+            className="mb-2 flex items-center rounded border-b border-gray-700 px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <ChevronLeftIcon className="mr-1 h-4 w-4" />
+            <span>Back</span>
+          </button>
+
+          <button
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => handleMenuChange('subtitles_size')}
+            className="flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <span>Size</span>
+            <div className="flex items-center text-gray-400">
+              <span className="mr-1 capitalize text-xs">{currentCaptionSize}</span>
+              <ChevronRightIcon className="h-4 w-4" />
+            </div>
+          </button>
+
+          <button
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => handleMenuChange('subtitles_color')}
+            className="flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <span>Text Color</span>
+            <div className="flex items-center gap-1.5 text-gray-400">
+              <span
+                className="h-3 w-3 rounded-full border border-gray-500"
+                style={{ backgroundColor: currentCaptionColor }}
+              />
+              <ChevronRightIcon className="h-4 w-4" />
+            </div>
+          </button>
+
+          <button
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => handleMenuChange('subtitles_bg')}
+            className="flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <span>Background</span>
+            <div className="flex items-center gap-1.5 text-gray-400">
+              <span
+                className="h-3 w-3 rounded border border-gray-500"
+                style={{ backgroundColor: currentCaptionBg }}
+              />
+              <ChevronRightIcon className="h-4 w-4" />
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* CAPTION SIZE SUBMENU */}
+      {activeSettingsMenu === 'subtitles_size' && (
+        <div className="flex max-h-[300px] flex-col overflow-y-auto overflow-x-hidden">
+          <button
+            data-focusable="true"
+            data-control="settings-back"
+            onClick={() => handleMenuChange('subtitles_style')}
+            className="mb-2 flex items-center rounded border-b border-gray-700 px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <ChevronLeftIcon className="mr-1 h-4 w-4" />
+            <span>Back</span>
+          </button>
+
+          {/* Custom Size Stepper & Slider */}
+          <div className="mb-2 rounded-lg bg-white/5 p-2.5">
+            <div className="mb-2 flex items-center justify-between text-xs text-gray-300">
+              <span>Custom Size</span>
+              <span className="font-mono font-bold text-blue-400">
+                {/^\d+$/.test(currentCaptionSize)
+                  ? `${currentCaptionSize}px`
+                  : currentCaptionSize === 'small'
+                    ? '11px (Small)'
+                    : currentCaptionSize === 'large'
+                      ? '18px (Large)'
+                      : currentCaptionSize === 'extra-large'
+                        ? '24px (X-Large)'
+                        : '13px (Normal)'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-focusable="true"
+                data-control="settings-item"
+                onClick={() => {
+                  const curr = /^\d+$/.test(currentCaptionSize)
+                    ? parseInt(currentCaptionSize, 10)
+                    : currentCaptionSize === 'small'
+                      ? 11
+                      : currentCaptionSize === 'large'
+                        ? 18
+                        : currentCaptionSize === 'extra-large'
+                          ? 24
+                          : 13;
+                  const next = Math.max(9, curr - 1);
+                  saveCaptionPref('stalker_caption_size', String(next));
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded bg-gray-800 text-sm font-bold text-gray-200 transition-colors hover:bg-gray-700 active:scale-95"
+                title="Decrease font size"
+              >
+                -
+              </button>
+
+              <input
+                type="range"
+                min="9"
+                max="36"
+                step="1"
+                value={
+                  /^\d+$/.test(currentCaptionSize)
+                    ? parseInt(currentCaptionSize, 10)
+                    : currentCaptionSize === 'small'
+                      ? 11
+                      : currentCaptionSize === 'large'
+                        ? 18
+                        : currentCaptionSize === 'extra-large'
+                          ? 24
+                          : 13
+                }
+                onChange={(e) => {
+                  saveCaptionPref('stalker_caption_size', e.target.value);
+                }}
+                className="h-1.5 flex-1 cursor-pointer accent-blue-500"
+              />
+
+              <button
+                type="button"
+                data-focusable="true"
+                data-control="settings-item"
+                onClick={() => {
+                  const curr = /^\d+$/.test(currentCaptionSize)
+                    ? parseInt(currentCaptionSize, 10)
+                    : currentCaptionSize === 'small'
+                      ? 11
+                      : currentCaptionSize === 'large'
+                        ? 18
+                        : currentCaptionSize === 'extra-large'
+                          ? 24
+                          : 13;
+                  const next = Math.min(36, curr + 1);
+                  saveCaptionPref('stalker_caption_size', String(next));
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded bg-gray-800 text-sm font-bold text-gray-200 transition-colors hover:bg-gray-700 active:scale-95"
+                title="Increase font size"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div className="mb-1 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+            Presets
+          </div>
+
+          {[
+            { label: 'Small (11px)', value: 'small' },
+            { label: 'Normal (13px)', value: 'normal' },
+            { label: 'Large (18px)', value: 'large' },
+            { label: 'Extra Large (24px)', value: 'extra-large' },
+          ].map((item) => (
+            <button
+              key={item.value}
+              data-focusable="true"
+              data-control="settings-item"
+              onClick={() => {
+                saveCaptionPref('stalker_caption_size', item.value);
+              }}
+              className={`flex items-center justify-between rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${
+                currentCaptionSize === item.value ? 'font-semibold text-blue-400' : 'text-gray-200'
+              }`}
+            >
+              <span>{item.label}</span>
+              {currentCaptionSize === item.value && (
+                <CheckIcon className="h-4 w-4 text-blue-400" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* CAPTION COLOR SUBMENU */}
+      {activeSettingsMenu === 'subtitles_color' && (
+        <div className="flex max-h-[250px] flex-col overflow-y-auto overflow-x-hidden">
+          <button
+            data-focusable="true"
+            data-control="settings-back"
+            onClick={() => handleMenuChange('subtitles_style')}
+            className="mb-2 flex items-center rounded border-b border-gray-700 px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <ChevronLeftIcon className="mr-1 h-4 w-4" />
+            <span>Back</span>
+          </button>
+
+          {[
+            { label: 'White', value: '#ffffff' },
+            { label: 'Yellow', value: '#ffeb3b' },
+            { label: 'Cyan', value: '#00e5ff' },
+            { label: 'Green', value: '#00e676' },
+            { label: 'Orange', value: '#ff9800' },
+          ].map((item) => (
+            <button
+              key={item.value}
+              data-focusable="true"
+              data-control="settings-item"
+              onClick={() => {
+                saveCaptionPref('stalker_caption_color', item.value);
+              }}
+              className={`flex items-center justify-between rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${
+                currentCaptionColor === item.value ? 'font-semibold text-blue-400' : 'text-gray-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-3.5 rounded-full border border-gray-500 shadow-sm"
+                  style={{ backgroundColor: item.value }}
+                />
+                <span>{item.label}</span>
+              </div>
+              {currentCaptionColor === item.value && (
+                <CheckIcon className="h-4 w-4 text-blue-400" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* CAPTION BACKGROUND SUBMENU */}
+      {activeSettingsMenu === 'subtitles_bg' && (
+        <div className="flex max-h-[250px] flex-col overflow-y-auto overflow-x-hidden">
+          <button
+            data-focusable="true"
+            data-control="settings-back"
+            onClick={() => handleMenuChange('subtitles_style')}
+            className="mb-2 flex items-center rounded border-b border-gray-700 px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+          >
+            <ChevronLeftIcon className="mr-1 h-4 w-4" />
+            <span>Back</span>
+          </button>
+
+          {[
+            { label: 'Dark (Default)', value: 'rgba(0, 0, 0, 0.75)' },
+            { label: 'Solid Black', value: 'rgba(0, 0, 0, 1)' },
+            { label: 'Light Translucent', value: 'rgba(0, 0, 0, 0.4)' },
+            { label: 'Transparent (Text Only)', value: 'transparent' },
+          ].map((item) => (
+            <button
+              key={item.value}
+              data-focusable="true"
+              data-control="settings-item"
+              onClick={() => {
+                saveCaptionPref('stalker_caption_bg', item.value);
+              }}
+              className={`flex items-center justify-between rounded px-3 py-2 text-left transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none ${
+                currentCaptionBg === item.value ? 'font-semibold text-blue-400' : 'text-gray-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-3.5 rounded border border-gray-500 shadow-sm"
+                  style={{ backgroundColor: item.value }}
+                />
+                <span>{item.label}</span>
+              </div>
+              {currentCaptionBg === item.value && (
+                <CheckIcon className="h-4 w-4 text-blue-400" />
+              )}
+            </button>
+          ))}
         </div>
       )}
 
