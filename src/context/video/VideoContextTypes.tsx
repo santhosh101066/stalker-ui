@@ -31,9 +31,11 @@ export interface VideoContextType {
     | 'subtitles_size'
     | 'subtitles_color'
     | 'subtitles_bg'
-    | 'cast';
+    | 'cast'
+    | 'fit_mode';
   showSettingsButton: boolean;
   showNextEpisodeButton: boolean;
+  isTransitioningNextEpisode?: boolean;
 
   // --- Live TV States ---
   currentProgram: any | null;
@@ -73,6 +75,7 @@ export interface VideoContextType {
 
   // --- Actions / App Functions ---
   onBack: () => void;
+  saveProgress?: () => void;
   toggleFavorite: (channel: any) => void;
   onNextChannel?: () => void;
   onPrevChannel?: () => void;

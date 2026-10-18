@@ -9,11 +9,11 @@ interface TopBarProps {
 }
 
 export const TopBar = React.memo<TopBarProps>(({ onBack, onReport }) => {
-  const { handleCopyLink, copied, isTizen } = useVideoContext();
+  const { handleCopyLink, copied, isTizen, controlsVisible } = useVideoContext();
 
   if (isTizen) return null;
   return (
-    <div className="top-bar-container pointer-events-auto absolute left-0 right-0 top-0 p-2 md:p-4">
+    <div className={`top-bar-container ${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute left-0 right-0 top-0 p-2 md:p-4`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2 md:space-x-4">
           <button

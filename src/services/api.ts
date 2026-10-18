@@ -189,6 +189,8 @@ export const api = {
     request<T>('POST', path, body, config),
   put: <T = unknown>(path: string, body?: unknown, config?: RequestConfig) =>
     request<T>('PUT', path, body, config),
+  patch: <T = unknown>(path: string, body?: unknown, config?: RequestConfig) =>
+    request<T>('PATCH', path, body, config),
   delete: <T = unknown>(path: string, config?: RequestConfig) =>
     request<T>('DELETE', path, undefined, config),
 };

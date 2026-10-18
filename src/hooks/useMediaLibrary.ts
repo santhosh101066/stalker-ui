@@ -166,16 +166,21 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
   const epgLoadedRef = useRef(false);
   const isFetchingEpgRef = useRef(false);
 
-  const loadEpgData = useCallback(async (force = false) => {
-    if (!force && (epgLoadedRef.current || isFetchingEpgRef.current)) {
+  const loadEpgData = useCallback(async (force = false, channelIds?: string[]) => {
+    if (!force && !channelIds && (epgLoadedRef.current || isFetchingEpgRef.current)) {
       return;
     }
     isFetchingEpgRef.current = true;
     try {
-      const response = await getEPG();
+      const response = await getEPG(channelIds);
       if (response.data?.data) {
-        setEpgData(response.data.data);
-        epgLoadedRef.current = true;
+        setEpgData((prev) => ({
+          ...prev,
+          ...response.data.data,
+        }));
+        if (!channelIds) {
+          epgLoadedRef.current = true;
+        }
       }
     } catch {
       toast.warn('Could not load program guide.');
@@ -728,8 +733,6 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
       fetchCarousel();
       if (contentType !== 'tv') {
         fetchVodCategories(contentType as 'movie' | 'series');
-      } else {
-        loadEpgData();
       }
       toast.info('Configuration updated, content reloaded.', {
         autoClose: 3000,

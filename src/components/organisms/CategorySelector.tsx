@@ -24,6 +24,15 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
   const { user, updatePreferences } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedAlias, setSelectedAlias] = useState<string>('ALL');
+
+  const formatAlias = (alias?: string) => {
+    if (!alias || alias === '*' || alias.toLowerCase() === 'all') return 'All Groups';
+    return alias
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  };
 
   const key = `${providerKey}_${contentType}`;
   const pinnedIds = useMemo(() => {
@@ -101,13 +110,40 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     return [allCategory, ...pinnedItems];
   }, [sortedCategories, pinnedIds]);
 
+  // Available super categories / aliases
+  const availableAliases = useMemo(() => {
+    const set = new Set<string>();
+    categories.forEach((cat) => {
+      if (cat.alias && cat.alias !== '*' && cat.alias.toLowerCase() !== 'all') {
+        set.add(cat.alias);
+      }
+    });
+    return ['ALL', ...Array.from(set).sort()];
+  }, [categories]);
+
   // Filtered categories for the full search list inside overlay
   const filteredCategories = useMemo(() => {
-    if (!searchQuery.trim()) return sortedCategories;
-    return sortedCategories.filter((cat) =>
-      cat.title.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [sortedCategories, searchQuery]);
+    let result = sortedCategories;
+
+    // 1. Filter by Super Category (Alias)
+    if (selectedAlias !== 'ALL') {
+      result = result.filter(
+        (cat) => cat.id === '*' || cat.alias === selectedAlias
+      );
+    }
+
+    // 2. Filter by search query
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(
+        (cat) =>
+          cat.title.toLowerCase().includes(q) ||
+          (cat.alias && cat.alias.toLowerCase().includes(q))
+      );
+    }
+
+    return result;
+  }, [sortedCategories, selectedAlias, searchQuery]);
 
   const validFilteredCategories = useMemo(() => {
     return filteredCategories.filter((cat) => cat.id !== '*');
@@ -385,6 +421,29 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                 </button>
               )}
             </div>
+
+            {/* Super Category / Alias Filter Tabs */}
+            {availableAliases.length > 2 && (
+              <div className="hide-scrollbar flex items-center gap-2 overflow-x-auto py-1">
+                {availableAliases.map((alias) => {
+                  const isSelected = selectedAlias === alias;
+                  return (
+                    <button
+                      key={alias}
+                      data-focusable="true"
+                      onClick={() => setSelectedAlias(alias)}
+                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-all outline-none ${
+                        isSelected
+                          ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30 ring-1 ring-blue-400'
+                          : 'border border-gray-800 bg-gray-950/60 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                      } focus:bg-blue-600 focus:text-white [&.focused]:bg-blue-600 [&.focused]:text-white`}
+                    >
+                      {formatAlias(alias)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Categories Grid (Scrollable) */}
             <div className="custom-scrollbar max-h-[50vh] flex-grow overflow-y-auto pr-1">

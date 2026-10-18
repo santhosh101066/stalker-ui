@@ -21,3 +21,24 @@ export const isTizenDevice = (): boolean => {
 
   return !!(window as Window & { tizen?: unknown }).tizen;
 };
+
+export const getClientDeviceType = (): 'tv' | 'mobile' | 'desktop' => {
+  if (typeof window === 'undefined') return 'desktop';
+  if (isTizenDevice()) return 'tv';
+
+  const ua = navigator.userAgent.toLowerCase();
+  if (
+    /smart-tv|smarttv|tizen|webos|appletv|googletv|android tv|crkey|roku/i.test(ua)
+  ) {
+    return 'tv';
+  }
+
+  if (
+    /mobile|iphone|ipod|android.*mobile|windows phone|blackberry/i.test(ua) ||
+    (navigator.maxTouchPoints > 1 && window.innerWidth < 768)
+  ) {
+    return 'mobile';
+  }
+
+  return 'desktop';
+};

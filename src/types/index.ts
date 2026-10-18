@@ -6,6 +6,8 @@ export interface MediaItem {
   is_series?: number;
   is_season?: boolean | number;
   is_episode?: boolean | number;
+  is_file?: boolean | number;
+  series?: (string | number)[];
   series_number?: number;
   is_playable_movie?: boolean;
   has_files?: number;
@@ -61,6 +63,8 @@ export interface EPG_List {
 export interface ChannelGroup {
   id: string;
   title: string;
+  alias?: string;
+  type?: string;
   censored?: number;
 }
 

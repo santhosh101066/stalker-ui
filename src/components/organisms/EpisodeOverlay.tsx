@@ -241,6 +241,14 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
                     {Math.floor(ep.duration / 60) || ep.duration} mins
                   </span>
                 )}
+                {ep.progressPercent !== undefined && ep.progressPercent > 0 && (
+                  <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full bg-blue-500 transition-all duration-300"
+                      style={{ width: `${Math.min(100, Math.max(0, ep.progressPercent))}%` }}
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

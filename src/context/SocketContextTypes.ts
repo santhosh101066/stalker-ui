@@ -4,6 +4,7 @@ export interface Device {
   id: string;
   name: string;
   type: 'receiver' | 'controller';
+  clientType?: 'desktop' | 'mobile' | 'tv';
   ip: string;
   socketId?: string;
 }

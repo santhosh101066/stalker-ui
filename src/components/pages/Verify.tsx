@@ -145,7 +145,7 @@ export default function Verify() {
               <span className="font-semibold text-indigo-400">
                 {user?.email}
               </span>
-              . Confirm the 6-character code shown on your TV screen to pair the device.
+              . Enter the exact case-sensitive code (including the hyphen "-") shown on your TV screen to pair the device.
             </p>
 
             <form onSubmit={onSubmit} className="w-full space-y-5">
@@ -156,8 +156,8 @@ export default function Verify() {
                 <input
                   type="text"
                   value={userCode}
-                  onChange={(e) => setUserCode(e.target.value)}
-                  placeholder="e.g. AB-CDE"
+                  onChange={(e) => setUserCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. ABC-D12"
                   maxLength={10}
                   className="w-full rounded-2xl border border-slate-800 bg-slate-950 py-4 text-center font-mono text-2xl font-extrabold tracking-widest text-indigo-400 transition-all duration-300 hover:border-indigo-500/30 focus:border-indigo-500 focus:outline-none"
                 />

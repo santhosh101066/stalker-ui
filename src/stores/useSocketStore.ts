@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
 import { v4 as uuidv4 } from 'uuid';
 import { URL_PATHS } from '@/services/api';
-import { isTizenDevice } from '@/utils/helpers';
+import { isTizenDevice, getClientDeviceType } from '@/utils/helpers';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { Device, PlaybackInfo } from '@/context/SocketContextTypes';
 
@@ -98,10 +98,13 @@ export const useSocketStore = create<SocketState>((set, get) => ({
         user?.name || user?.email || (isReceiver ? 'TV' : 'Controller');
       const deviceName = `${displayName} (${currentDeviceId.substring(0, 4)})`;
 
+      const clientType = isReceiver ? 'tv' : getClientDeviceType();
+
       newSocket.emit('register', {
         id: currentDeviceId,
         name: deviceName,
         type: isReceiver ? 'receiver' : 'controller',
+        clientType,
       });
 
       newSocket.emit('get_receivers');

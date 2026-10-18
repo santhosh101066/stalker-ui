@@ -42,6 +42,7 @@ interface MainContentGridProps {
   isCategoriesOpen?: boolean;
   setIsCategoriesOpen?: (open: boolean) => void;
   onDeleteProgress?: (item: MediaItem) => void;
+  onOpenManageTvGroups?: () => void;
 }
 
 const MainContentGrid = React.memo(
@@ -71,6 +72,7 @@ const MainContentGrid = React.memo(
     isCategoriesOpen = false,
     setIsCategoriesOpen = () => {},
     onDeleteProgress,
+    onOpenManageTvGroups,
   }: MainContentGridProps) => {
     const isTizen = isTizenDevice();
     const isEpisodeList =
@@ -132,6 +134,7 @@ const MainContentGrid = React.memo(
               showCloseButton={false}
               favorites={favorites}
               recentChannels={recentChannels}
+              onOpenManageGroups={onOpenManageTvGroups}
             />
           </div>
         ) : (
@@ -193,14 +196,33 @@ const MainContentGrid = React.memo(
                   ) : isEpisodeList ? (
                     (() => {
                       const epId = String(item.id).replace('ep_', '');
+                      const activeSeriesId = context.movieId ? String(context.movieId) : undefined;
                       const record = progressRecords.find((r) => {
                         const meta = r.meta as Record<string, unknown> | undefined;
                         const rId = String(r.mediaId).replace('ep_', '');
                         const mId = meta?.id ? String(meta.id).replace('ep_', '') : undefined;
                         const epCardId = meta?._episodeCardId ? String(meta._episodeCardId).replace('ep_', '') : undefined;
                         const pbId = meta?.playbackFileId ? String(meta.playbackFileId) : undefined;
-                        const sameEpNum = item.series_number !== undefined && meta?.series_number === item.series_number;
-                        return rId === epId || mId === epId || epCardId === epId || pbId === epId || sameEpNum;
+
+                        const matchesDirectId =
+                          rId === epId || mId === epId || epCardId === epId || pbId === epId;
+                        if (matchesDirectId) return true;
+
+                        // Only match by series_number if scoped to the same series / season
+                        if (
+                          item.series_number !== undefined &&
+                          meta?.series_number === item.series_number
+                        ) {
+                          const metaSeriesId = meta?.series_id || meta?.itemId;
+                          if (
+                            !activeSeriesId ||
+                            !metaSeriesId ||
+                            String(metaSeriesId) === activeSeriesId
+                          ) {
+                            return true;
+                          }
+                        }
+                        return false;
                       });
                       const isCompleted = record?.completed;
                       const progressPercent = record?.meta?.progressPercent;

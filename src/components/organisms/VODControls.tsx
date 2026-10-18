@@ -74,7 +74,7 @@ export const VODControls = React.memo(() => {
 
   return (
     <div
-      className="pointer-events-auto absolute bottom-0 left-0 right-0 px-4 py-3 md:px-12 md:py-8"
+      className={`${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute bottom-0 left-0 right-0 px-4 py-3 md:px-12 md:py-8`}
       style={{
         background:
           'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.8) 50%, rgba(0,0,0,0) 100%)',
@@ -197,17 +197,10 @@ export const VODControls = React.memo(() => {
           </div>
 
           <div className="flex items-center gap-5 md:gap-8">
-            <button
-              data-focusable="true"
-              className="hidden text-white hover:text-blue-400 md:block"
-              onClick={() => setUseProxy(!useProxy)}
-              title="Proxy"
-            >
-              {!useProxy ? <ShieldX /> : <ShieldCheck />}
-            </button>
             {!isReceiver && (
               <button
                 data-focusable="true"
+                data-control="cast-button"
                 onClick={() => {
                   refreshReceivers();
                   if (isSettingsMenuOpen && activeSettingsMenu === 'cast') {
@@ -226,6 +219,7 @@ export const VODControls = React.memo(() => {
             {episodes && episodes.length > 0 && (
               <button
                 data-focusable="true"
+                data-control="episodes-button"
                 onClick={() => setShowEpisodeList(true)}
                 className="hidden text-white hover:text-blue-400 md:block"
                 title="Episodes"
@@ -233,42 +227,25 @@ export const VODControls = React.memo(() => {
                 <ListVideo className="h-5 w-5 md:h-6 md:w-6" />
               </button>
             )}
-            <div className="relative flex items-center justify-center">
-              {
-                <button
-                  data-focusable="true"
-                  onClick={() => {
-                    if (isSettingsMenuOpen && activeSettingsMenu === 'main') {
-                      setIsSettingsMenuOpen(false);
-                    } else {
-                      setIsSettingsMenuOpen(true);
-                      onActiveSettingsMenuChange('main');
-                    }
-                  }}
-                  className="hidden text-white hover:text-blue-400 md:block"
-                >
-                  <SettingsIcon className="h-4 w-4 md:h-6 md:w-6" />
-                </button>
-              }
+            <div className="settings-menu-container relative flex items-center justify-center">
+              <button
+                data-focusable="true"
+                data-control="settings-menu"
+                title="Settings"
+                onClick={() => {
+                  if (isSettingsMenuOpen) {
+                    setIsSettingsMenuOpen(false);
+                  } else {
+                    setIsSettingsMenuOpen(true);
+                    onActiveSettingsMenuChange('main');
+                  }
+                }}
+                className="hidden text-white hover:text-blue-400 md:block"
+              >
+                <SettingsIcon className="h-4 w-4 md:h-6 md:w-6" />
+              </button>
               <SettingsMenu />
             </div>
-
-            <button
-              data-focusable="true"
-              onClick={onCycleFitMode}
-              className="hidden text-white hover:text-blue-400 md:block"
-              title="Fit Mode"
-            >
-              {fitMode === 'contain' && (
-                <Shrink className="h-5 w-5 md:h-6 md:w-6" />
-              )}
-              {fitMode === 'cover' && (
-                <SquareDashedBottomCode className="h-5 w-5 md:h-6 md:w-6" />
-              )}
-              {fitMode === 'fill' && (
-                <Maximize2 className="h-5 w-5 md:h-6 md:w-6" />
-              )}
-            </button>
 
             {!isTizen && (
               <FullscreenButton

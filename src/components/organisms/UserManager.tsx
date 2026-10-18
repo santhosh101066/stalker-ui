@@ -12,6 +12,7 @@ import {
   Loader2,
   Monitor,
   Smartphone,
+  Tv,
   Activity,
   Mail,
 } from 'lucide-react';
@@ -234,37 +235,63 @@ export default function UserManager() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {activeDevices.map((device) => (
-              <div
-                key={device.socketId || device.id}
-                className="flex items-center space-x-3.5 rounded-2xl border border-gray-800/60 bg-gray-950/40 p-4 transition-all duration-200 hover:border-gray-700/80"
-              >
+            {activeDevices.map((device) => {
+              const clientType =
+                device.clientType ||
+                (device.type === 'receiver' ? 'tv' : 'desktop');
+
+              const isTv = clientType === 'tv';
+              const isMobile = clientType === 'mobile';
+
+              return (
                 <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                    device.type === 'receiver'
-                      ? 'border border-blue-500/20 bg-blue-500/10 text-blue-400'
-                      : 'border border-purple-500/20 bg-purple-500/10 text-purple-400'
-                  }`}
+                  key={device.socketId || device.id}
+                  className="flex items-center space-x-3.5 rounded-2xl border border-gray-800/60 bg-gray-950/40 p-4 transition-all duration-200 hover:border-gray-700/80"
                 >
-                  {device.type === 'receiver' ? (
-                    <Monitor className="h-5 w-5" />
-                  ) : (
-                    <Smartphone className="h-5 w-5" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1 text-left">
-                  <div className="truncate text-sm font-bold text-white">
-                    {device.name}
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                      isTv
+                        ? 'border border-blue-500/20 bg-blue-500/10 text-blue-400'
+                        : isMobile
+                          ? 'border border-purple-500/20 bg-purple-500/10 text-purple-400'
+                          : 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+                    }`}
+                  >
+                    {isTv ? (
+                      <Tv className="h-5 w-5" />
+                    ) : isMobile ? (
+                      <Smartphone className="h-5 w-5" />
+                    ) : (
+                      <Monitor className="h-5 w-5" />
+                    )}
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between text-[11px] text-gray-500">
-                    <span className="capitalize">{device.type}</span>
-                    <span className="ml-2 truncate font-mono text-gray-600">
-                      {device.ip || 'Unknown IP'}
-                    </span>
+                  <div className="min-w-0 flex-1 text-left">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="truncate text-sm font-bold text-white">
+                        {device.name}
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          isTv
+                            ? 'bg-blue-500/20 text-blue-300'
+                            : isMobile
+                              ? 'bg-purple-500/20 text-purple-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {isTv ? 'TV' : isMobile ? 'Mobile' : 'Desktop'}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-gray-500">
+                      <span className="capitalize">{device.type}</span>
+                      <span className="ml-2 truncate font-mono text-gray-600">
+                        {device.ip || 'Unknown IP'}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

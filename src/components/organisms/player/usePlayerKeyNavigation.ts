@@ -1,0 +1,420 @@
+import { useEffect, useState } from 'react';
+import type { MediaRemoteControl } from '@vidstack/react';
+import type { TvChannelListRef } from '@/components/organisms/TvChannelList';
+import type { EpisodeOverlayRef } from '@/components/organisms/EpisodeOverlay';
+import type { SeekOverlayData, MediaItem } from '@/types';
+
+interface UsePlayerKeyNavigationProps {
+  playerContainerRef: React.RefObject<HTMLDivElement | null>;
+  settingsMenuRef: React.RefObject<HTMLDivElement | null>;
+  navRef: React.MutableRefObject<{
+    index: number;
+    isSettingsOpen: boolean;
+    isControlsVisible: boolean;
+    isEpisodeListOpen: boolean;
+  }>;
+  streamError: string | null;
+  showChannelList: boolean;
+  showEpisodeList: boolean;
+  tvChannelListRef: React.RefObject<TvChannelListRef | null>;
+  episodeOverlayRef: React.RefObject<EpisodeOverlayRef | null>;
+  contentType: string;
+  channelInfo: MediaItem | null | undefined;
+  toggleFavorite: (channel: MediaItem) => void;
+  toggleChannelList: () => void;
+  showControlsAndCursor: () => void;
+  onPrevChannel?: () => void;
+  onNextChannel?: () => void;
+  handleSkipButtonClick: (seconds: number, isDirect?: boolean) => void;
+  setFocusSync: (idx: number) => void;
+  remote: MediaRemoteControl;
+  setIsSettingsMenuOpen: (open: boolean) => void;
+  setControlsVisible: (visible: boolean) => void;
+  playPrevEpisode?: () => void;
+  playNextEpisode?: () => void;
+  isReportModalOpen: boolean;
+  setIsReportModalOpen: (open: boolean) => void;
+  dismissStreamError: () => void;
+  showNextEpisodeButton: boolean;
+  setShowNextEpisodeButton: (show: boolean) => void;
+  setShowEpisodeList: (show: boolean) => void;
+  onBack: () => void;
+  seekOverlay: SeekOverlayData | null;
+}
+
+export function usePlayerKeyNavigation({
+  playerContainerRef,
+  settingsMenuRef,
+  navRef,
+  streamError,
+  showChannelList,
+  showEpisodeList,
+  tvChannelListRef,
+  episodeOverlayRef,
+  contentType,
+  channelInfo,
+  toggleFavorite,
+  toggleChannelList,
+  showControlsAndCursor,
+  onPrevChannel,
+  onNextChannel,
+  handleSkipButtonClick,
+  setFocusSync,
+  remote,
+  setIsSettingsMenuOpen,
+  setControlsVisible,
+  playPrevEpisode,
+  playNextEpisode,
+  isReportModalOpen,
+  setIsReportModalOpen,
+  dismissStreamError,
+  showNextEpisodeButton,
+  setShowNextEpisodeButton,
+  setShowEpisodeList,
+  onBack,
+  seekOverlay,
+}: UsePlayerKeyNavigationProps) {
+  const [showExitToast, setShowExitToast] = useState(false);
+  const getVisibleFocusableElements = (): HTMLElement[] => {
+    if (!playerContainerRef.current) return [];
+
+    if (streamError) {
+      const errorFocusables = Array.from(
+        playerContainerRef.current.querySelectorAll<HTMLElement>(
+          '[data-error-modal="true"] [data-focusable="true"]'
+        )
+      ).filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      });
+      if (errorFocusables.length > 0) return errorFocusables;
+    }
+
+    if (navRef.current.isSettingsOpen && settingsMenuRef.current) {
+      const menuFocusables = Array.from(
+        settingsMenuRef.current.querySelectorAll<HTMLElement>(
+          '[data-focusable="true"]'
+        )
+      ).filter((el) => {
+        const parentMenu = el.closest('[data-submenu]');
+        if (parentMenu) {
+          return parentMenu.getAttribute('data-open') === 'true';
+        }
+        return true;
+      });
+      if (menuFocusables.length > 0) return menuFocusables;
+    }
+
+    const elements = Array.from(
+      playerContainerRef.current.querySelectorAll<HTMLElement>(
+        '[data-focusable="true"]'
+      )
+    );
+
+    return elements.filter((el) => {
+      const rect = el.getBoundingClientRect();
+      const isVisible = rect.width > 0 && rect.height > 0;
+      if (!isVisible) return false;
+
+      const parentMenu = el.closest('.more-options-menu');
+      if (parentMenu) return true;
+
+      if (navRef.current.isSettingsOpen) {
+        return el.closest('.settings-menu-container') !== null;
+      }
+      return true;
+    });
+  };
+
+  useEffect(() => {
+    let backPressTimeout: NodeJS.Timeout | null = null;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || (!e.isTrusted && e.keyCode === 0)) return;
+      const wereControlsHidden = !navRef.current.isControlsVisible;
+
+      e.stopPropagation();
+
+      if (e.keyCode === 405 && contentType === 'tv' && channelInfo) {
+        e.preventDefault();
+        toggleFavorite(channelInfo);
+        return;
+      } else if (e.keyCode === 10073) {
+        e.preventDefault();
+        if (contentType === 'tv') toggleChannelList();
+        return;
+      }
+
+      if (showChannelList) {
+        tvChannelListRef.current?.handleKeyDown(e);
+        return;
+      }
+
+      if (showEpisodeList) {
+        episodeOverlayRef.current?.handleKeyDown(e);
+        return;
+      }
+
+      const focusable = getVisibleFocusableElements();
+      const isMenuOpen = navRef.current.isSettingsOpen;
+
+      let currentIndex = navRef.current.index;
+      currentIndex = Math.max(0, Math.min(currentIndex, focusable.length - 1));
+      const focusedElement = focusable[currentIndex];
+
+      if ([37, 38, 39, 40, 13].includes(e.keyCode)) {
+        if (wereControlsHidden) {
+          e.preventDefault();
+          showControlsAndCursor();
+
+          if (contentType === 'tv') {
+            if (e.keyCode === 37) onPrevChannel?.();
+            if (e.keyCode === 39) onNextChannel?.();
+          } else {
+            if (e.keyCode === 37) handleSkipButtonClick(-10, true);
+            if (e.keyCode === 39) handleSkipButtonClick(10, true);
+          }
+          return;
+        }
+
+        showControlsAndCursor();
+
+        if (contentType === 'tv') {
+          switch (e.keyCode) {
+            case 37:
+              e.preventDefault();
+              if (currentIndex > 0) {
+                setFocusSync(currentIndex - 1);
+              } else {
+                setFocusSync(focusable.length - 1);
+              }
+              break;
+            case 39:
+              e.preventDefault();
+              if (currentIndex < focusable.length - 1) {
+                setFocusSync(currentIndex + 1);
+              } else {
+                setFocusSync(0);
+              }
+              break;
+            case 38:
+              e.preventDefault();
+              if (currentIndex > 0) {
+                setFocusSync(currentIndex - 1);
+              } else {
+                setFocusSync(focusable.length - 1);
+              }
+              break;
+            case 40:
+              e.preventDefault();
+              if (currentIndex < focusable.length - 1) {
+                setFocusSync(currentIndex + 1);
+              } else {
+                setFocusSync(0);
+              }
+              break;
+            case 13:
+              e.preventDefault();
+              if (focusedElement) {
+                const control = focusedElement.getAttribute('data-control');
+                if (control === 'play-pause') remote.togglePaused();
+                else if (control === 'fullscreen') remote.toggleFullscreen();
+                else if (control === 'settings-menu') {
+                  if (navRef.current.isSettingsOpen) {
+                    setIsSettingsMenuOpen(false);
+                  } else {
+                    focusedElement.click();
+                    setIsSettingsMenuOpen(true);
+                    setFocusSync(0);
+                  }
+                } else focusedElement.click();
+              }
+              break;
+          }
+        } else {
+          switch (e.keyCode) {
+            case 37:
+              e.preventDefault();
+              if (isMenuOpen) {
+                if (currentIndex > 0) setFocusSync(currentIndex - 1);
+              } else if (
+                focusedElement?.getAttribute('data-control') === 'seekbar' ||
+                seekOverlay !== null
+              ) {
+                handleSkipButtonClick(-10, true);
+              } else {
+                if (currentIndex > 1) setFocusSync(currentIndex - 1);
+              }
+              break;
+            case 39:
+              e.preventDefault();
+              if (isMenuOpen) {
+                if (currentIndex < focusable.length - 1) setFocusSync(currentIndex + 1);
+              } else if (
+                focusedElement?.getAttribute('data-control') === 'seekbar' ||
+                seekOverlay !== null
+              ) {
+                handleSkipButtonClick(10, true);
+              } else {
+                if (currentIndex < focusable.length - 1) setFocusSync(currentIndex + 1);
+              }
+              break;
+            case 38:
+              e.preventDefault();
+              if (isMenuOpen) setFocusSync(currentIndex > 0 ? currentIndex - 1 : 0);
+              else setFocusSync(0);
+              break;
+            case 40:
+              e.preventDefault();
+              if (isMenuOpen) {
+                setFocusSync(currentIndex < focusable.length - 1 ? currentIndex + 1 : currentIndex);
+              } else if (focusedElement?.getAttribute('data-control') === 'seekbar') {
+                const playIdx = focusable.findIndex((el) => el.getAttribute('data-control') === 'play-pause');
+                setFocusSync(playIdx !== -1 ? playIdx : 1);
+              } else {
+                setControlsVisible(false);
+              }
+              break;
+            case 13:
+              e.preventDefault();
+              if (focusedElement) {
+                const control = focusedElement.getAttribute('data-control');
+                if (control === 'play-pause') remote.togglePaused();
+                else if (control === 'fullscreen') remote.toggleFullscreen();
+                else if (control === 'settings-menu') {
+                  if (navRef.current.isSettingsOpen) {
+                    setIsSettingsMenuOpen(false);
+                  } else {
+                    focusedElement.click();
+                    setIsSettingsMenuOpen(true);
+                    setFocusSync(0);
+                  }
+                } else focusedElement.click();
+              }
+              break;
+          }
+        }
+        return;
+      }
+
+      switch (e.keyCode) {
+        case 33: // PageUp
+        case 427:
+        case 10232:
+          e.preventDefault();
+          if (contentType === 'tv') onPrevChannel?.();
+          else playPrevEpisode?.();
+          break;
+        case 34: // PageDown
+        case 428:
+        case 10233:
+          e.preventDefault();
+          if (contentType === 'tv') onNextChannel?.();
+          else playNextEpisode?.();
+          break;
+        case 415:
+        case 19:
+        case 10252:
+          e.preventDefault();
+          remote.togglePaused();
+          break;
+        case 412:
+          e.preventDefault();
+          contentType === 'tv' ? onPrevChannel?.() : handleSkipButtonClick(-30);
+          break;
+        case 417:
+          e.preventDefault();
+          contentType === 'tv' ? onNextChannel?.() : handleSkipButtonClick(30);
+          break;
+        case 0:
+        case 10009:
+        case 8:
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (isReportModalOpen) {
+            setIsReportModalOpen(false);
+            return;
+          }
+          if (streamError) {
+            dismissStreamError();
+            return;
+          }
+          if (showNextEpisodeButton) {
+            setShowNextEpisodeButton(false);
+            return;
+          }
+          if (showEpisodeList) {
+            setShowEpisodeList(false);
+            setFocusSync(0);
+            return;
+          }
+          if (showChannelList) {
+            toggleChannelList();
+            return;
+          }
+          if (isMenuOpen) {
+            setIsSettingsMenuOpen(false);
+            setFocusSync(0);
+            return;
+          }
+          if (navRef.current.isControlsVisible) {
+            setControlsVisible(false);
+            return;
+          }
+          if (document.fullscreenElement) {
+            remote.toggleFullscreen();
+            return;
+          }
+
+          if (backPressTimeout) {
+            clearTimeout(backPressTimeout);
+            backPressTimeout = null;
+            setShowExitToast(false);
+            onBack();
+          } else {
+            setShowExitToast(true);
+            backPressTimeout = setTimeout(() => {
+              backPressTimeout = null;
+              setShowExitToast(false);
+            }, 2000);
+          }
+          break;
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      if (backPressTimeout) clearTimeout(backPressTimeout);
+      document.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [
+    showChannelList,
+    showEpisodeList,
+    setShowEpisodeList,
+    contentType,
+    remote,
+    handleSkipButtonClick,
+    onPrevChannel,
+    onNextChannel,
+    channelInfo,
+    toggleFavorite,
+    onBack,
+    toggleChannelList,
+    setIsSettingsMenuOpen,
+    showControlsAndCursor,
+    setFocusSync,
+    playNextEpisode,
+    playPrevEpisode,
+    settingsMenuRef,
+    setControlsVisible,
+    showNextEpisodeButton,
+    setShowNextEpisodeButton,
+    isReportModalOpen,
+    setIsReportModalOpen,
+    dismissStreamError,
+    streamError,
+  ]);
+
+  return { getVisibleFocusableElements, showExitToast };
+}

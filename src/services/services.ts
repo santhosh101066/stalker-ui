@@ -179,12 +179,20 @@ export const getMovieUrl = async (params: Record<string, any> = {}) =>
   (await api.get(API_PATHS.MOVIE_LINK, { params })).data;
 export const getChannelUrl = async (cmd: string) =>
   (await api.get(API_PATHS.CHANNEL_LINK, { params: { cmd } })).data;
-export const getEPG = async (): Promise<
+export const getEPG = async (
+  channelIds?: string[] | string
+): Promise<
   ApiResponse<{
     timestamp: number;
     data: Record<string, EPG_List[]>;
   }>
-> => await api.get(API_PATHS.EPG);
+> => {
+  const params: Record<string, any> = {};
+  if (channelIds) {
+    params.channelIds = Array.isArray(channelIds) ? channelIds.join(',') : channelIds;
+  }
+  return await api.get(API_PATHS.EPG, { params });
+};
 
 export const getExpiry = async (): Promise<{
   success: boolean;
@@ -342,6 +350,64 @@ export const submitFeedback = async (
   const response = await api.post<{ success: boolean; message?: string }>(
     '/user/feedback',
     payload
+  );
+  return response.data;
+};
+
+export interface ErrorReportItem {
+  id: number;
+  userId?: number;
+  userEmail?: string;
+  userName?: string;
+  errorTitle: string;
+  errorMessage: string;
+  userComments?: string;
+  mediaInfo?: {
+    title?: string;
+    type?: string;
+    id?: string | number;
+    streamUrl?: string;
+    category?: string;
+  };
+  deviceInfo?: {
+    userAgent?: string;
+    platform?: string;
+    isTizen?: boolean;
+    appUrl?: string;
+  };
+  status: 'open' | 'in_progress' | 'resolved' | 'ignored';
+  resolutionNotes?: string;
+  resolvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const getAdminErrorReports = async (): Promise<ErrorReportItem[]> => {
+  const response = await api.get<ErrorReportItem[]>('/admin/error-reports');
+  return response.data;
+};
+
+export const updateAdminErrorReport = async (
+  id: number,
+  data: {
+    status?: 'open' | 'in_progress' | 'resolved' | 'ignored';
+    resolutionNotes?: string;
+    sendEmail?: boolean;
+  }
+): Promise<{ success: boolean; message?: string; emailSent?: boolean }> => {
+  const response = await api.patch<{
+    success: boolean;
+    message?: string;
+    emailSent?: boolean;
+  }>(`/admin/error-reports/${id}`, data);
+  return response.data;
+};
+
+export const deleteAdminErrorReport = async (
+  id: number
+): Promise<{ success: boolean; message?: string }> => {
+  const response = await api.delete<{ success: boolean; message?: string }>(
+    `/admin/error-reports/${id}`
   );
   return response.data;
 };

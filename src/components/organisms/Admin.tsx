@@ -34,6 +34,8 @@ import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import { useSocket } from '@/context/useSocket';
 import { useAuth } from '@/context/AuthContext';
 import UserManager from '@/components/organisms/UserManager';
+import { ErrorReportManager } from '@/components/organisms/ErrorReportManager';
+import { AlertCircle } from 'lucide-react';
 
 const STB_MODELS = [
   'MAG270',
@@ -85,7 +87,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
   const { socket } = useSocket();
   const isAuthenticated = true;
   const [activeTab, setActiveTab] = useState<
-    'profiles' | 'users' | 'config' | 'logs' | 'carousel'
+    'profiles' | 'users' | 'error-reports' | 'config' | 'logs' | 'carousel'
   >('profiles');
   const [serverLogs, setServerLogs] = useState<
     { level: string; message: string; timestamp: string }[]
@@ -527,21 +529,22 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     <div className="text-gray-200 selection:bg-blue-500/30">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* --- Header & Navigation --- */}
-        <header className="mb-6 flex flex-col gap-5 md:mb-8 md:flex-row md:items-center md:justify-between">
-          <div className="mb-2 text-center md:mb-0 md:text-left">
+        <header className="mb-6 flex flex-col gap-4 lg:mb-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="text-center lg:text-left">
             <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
               Admin <span className="text-blue-500">Dashboard</span>
             </h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Manage your IPTV server configuration and logs.
+            <p className="mt-0.5 text-xs text-gray-500 sm:text-sm">
+              Manage your IPTV server configuration, users, and reports.
             </p>
           </div>
 
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-            <nav className="flex w-full items-center gap-1 rounded-2xl border border-gray-800 bg-gray-900/50 p-1.5 backdrop-blur-md sm:w-auto">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 lg:justify-end">
+            <nav className="flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-gray-800 bg-gray-900/60 p-1.5 backdrop-blur-md scrollbar-none">
               {[
                 { id: 'profiles', label: 'Profiles', icon: Globe },
                 { id: 'users', label: 'Users', icon: Users },
+                { id: 'error-reports', label: 'Reports', icon: AlertCircle },
                 { id: 'carousel', label: 'Carousel', icon: Layout },
                 { id: 'config', label: 'Config', icon: Settings },
                 { id: 'logs', label: 'Logs', icon: Terminal },
@@ -553,53 +556,56 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                       tab.id as
                         | 'profiles'
                         | 'users'
+                        | 'error-reports'
                         | 'config'
                         | 'logs'
                         | 'carousel'
                     )
                   }
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-xs font-bold transition-all duration-200 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm ${
+                  className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200 sm:px-3.5 sm:text-sm ${
                     activeTab === tab.id
                       ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
                       : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'
                   }`}
                   data-focusable="true"
                 >
-                  <tab.icon size={16} className="hidden sm:inline-block" />
+                  <tab.icon size={15} className="shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               ))}
             </nav>
-            <button
-              onClick={() => {
-                if (onBack) {
-                  onBack();
-                } else if (
-                  window.history.state &&
-                  window.history.state.view === 'admin'
-                ) {
-                  window.history.back();
-                } else {
-                  window.history.pushState({}, '', '');
-                  window.dispatchEvent(
-                    new PopStateEvent('popstate', { state: {} })
-                  );
-                }
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-700/50 bg-gray-800 px-4 py-3 text-sm font-bold text-gray-300 transition-colors hover:bg-gray-700 sm:w-auto sm:rounded-xl sm:py-2.5"
-              data-focusable="true"
-            >
-              <Globe size={16} />
-              <span>Back to TV</span>
-            </button>
-            <button
-              onClick={handleLogout}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-900/30 bg-red-900/20 px-4 py-3 text-sm font-bold text-red-500 transition-colors hover:bg-red-900/40 sm:w-auto sm:rounded-xl sm:py-2.5"
-              data-focusable="true"
-            >
-              <LogOut size={16} />
-              <span>Logout</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  if (onBack) {
+                    onBack();
+                  } else if (
+                    window.history.state &&
+                    window.history.state.view === 'admin'
+                  ) {
+                    window.history.back();
+                  } else {
+                    window.history.pushState({}, '', '');
+                    window.dispatchEvent(
+                      new PopStateEvent('popstate', { state: {} })
+                    );
+                  }
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-700/50 bg-gray-800 px-3 py-2 text-xs font-bold text-gray-300 transition-colors hover:bg-gray-700 active:scale-95 sm:px-3.5 sm:text-sm"
+                data-focusable="true"
+              >
+                <Globe size={15} />
+                <span>Back to TV</span>
+              </button>
+              <button
+                onClick={handleLogout}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-red-900/30 bg-red-900/20 px-3 py-2 text-xs font-bold text-red-500 transition-colors hover:bg-red-900/40 active:scale-95 sm:px-3.5 sm:text-sm"
+                data-focusable="true"
+              >
+                <LogOut size={15} />
+                <span>Logout</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -614,6 +620,12 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
           {activeTab === 'users' && (
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <UserManager />
+            </div>
+          )}
+
+          {activeTab === 'error-reports' && (
+            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+              <ErrorReportManager />
             </div>
           )}
 

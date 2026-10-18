@@ -7,6 +7,7 @@ import {
   forwardRef,
   useImperativeHandle,
 } from 'react';
+import { Settings2 } from 'lucide-react';
 import type { MediaItem, ChannelGroup } from '@/types';
 import TvChannelListCard from '@/components/molecules/TvChannelListCard';
 import '@/components/organisms/TvChannelList.css';
@@ -25,6 +26,7 @@ interface TvChannelListProps {
   isOverlay?: boolean;
   favorites?: string[];
   recentChannels?: string[];
+  onOpenManageGroups?: () => void;
 }
 
 const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
@@ -39,6 +41,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       isOverlay = false,
       favorites = [],
       recentChannels = [],
+      onOpenManageGroups,
     },
     ref
   ) => {
@@ -325,28 +328,41 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
             <h2 className="text-sm font-black uppercase tracking-tight text-white/80 drop-shadow-md sm:text-base">
               Categories
             </h2>
-            {isMobile && showCloseButton && (
-              <button
-                onClick={onBack}
-                className="rounded-full bg-white/5 p-2 text-gray-400 transition-colors hover:text-white"
-                aria-label="Close"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-6 w-6"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
+            <div className="flex items-center gap-1">
+              {onOpenManageGroups && (
+                <button
+                  onClick={onOpenManageGroups}
+                  className="rounded-full bg-white/5 p-1.5 text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
+                  title="Manage TV Groups"
+                  aria-label="Manage TV Groups"
+                  data-focusable="true"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            )}
+                  <Settings2 className="h-4 w-4" />
+                </button>
+              )}
+              {isMobile && showCloseButton && (
+                <button
+                  onClick={onBack}
+                  className="rounded-full bg-white/5 p-2 text-gray-400 transition-colors hover:text-white"
+                  aria-label="Close"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="h-6 w-6"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M6 18L18 6M6 6l12 12"
+                    />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="custom-scrollbar flex flex-col gap-1 pb-20">
@@ -482,54 +498,18 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
                 <p className="text-lg font-medium">No channels found</p>
               </div>
             ) : (
-              (() => {
-                const WINDOW_SIZE = 40;
-                const startIndex = Math.max(
-                  0,
-                  Math.min(
-                    focusedChannelIndex - 15,
-                    filteredChannels.length - WINDOW_SIZE
-                  )
-                );
-                const endIndex = Math.min(
-                  filteredChannels.length,
-                  startIndex + WINDOW_SIZE
-                );
-                const visibleChannels = filteredChannels.slice(
-                  startIndex,
-                  endIndex
-                );
-
-                return (
-                  <>
-                    {startIndex > 0 && (
-                      <div style={{ height: `${startIndex * 52}px` }} />
-                    )}
-                    {visibleChannels.map((item, relIndex) => {
-                      const actualIndex = startIndex + relIndex;
-                      return (
-                        <TvChannelListCard
-                          key={item.id || actualIndex}
-                          item={item}
-                          onClick={onChannelSelect}
-                          channelIndex={actualIndex}
-                          isFocused={
-                            focusedColumn === 'channels' &&
-                            focusedChannelIndex === actualIndex
-                          }
-                        />
-                      );
-                    })}
-                    {endIndex < filteredChannels.length && (
-                      <div
-                        style={{
-                          height: `${(filteredChannels.length - endIndex) * 52}px`,
-                        }}
-                      />
-                    )}
-                  </>
-                );
-              })()
+              filteredChannels.map((item, actualIndex) => (
+                <TvChannelListCard
+                  key={item.id || actualIndex}
+                  item={item}
+                  onClick={onChannelSelect}
+                  channelIndex={actualIndex}
+                  isFocused={
+                    focusedColumn === 'channels' &&
+                    focusedChannelIndex === actualIndex
+                  }
+                />
+              ))
             )}
           </div>
         </div>

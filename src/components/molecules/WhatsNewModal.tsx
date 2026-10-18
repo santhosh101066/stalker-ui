@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Sparkles,
-  Play,
-  Gauge,
+  Tv,
+  Cast,
+  Settings,
   Subtitles,
-  FolderPlus,
+  Gauge,
   CheckCircle2,
   X,
 } from 'lucide-react';
@@ -48,39 +49,39 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const features = [
     {
-      icon: <Subtitles className="h-5 w-5 text-sky-400" />,
+      icon: <Tv className="h-5 w-5 text-indigo-400" />,
+      tag: 'New',
+      tagColor: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
+      title: 'Dedicated TV Group Management',
+      desc: 'Customize and filter visible channel categories directly within the TV section and Channels list without digging into profile menus.',
+    },
+    {
+      icon: <Cast className="h-5 w-5 text-sky-400" />,
       tag: 'New',
       tagColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
-      title: 'Full Caption Appearance & Custom Sizing',
-      desc: 'Customize subtitles in Settings -> Captions with fine-grained custom size slider/steppers (9px - 36px), preset sizes, vibrant colors (White, Yellow, Cyan, Green, Orange), and selectable background styles.',
+      title: 'Seamless Google Cast Streaming',
+      desc: 'Cast movies, shows, and live TV channels directly to your Chromecast, Google TV, or smart screens with real-time feedback notifications.',
     },
     {
-      icon: <Sparkles className="h-5 w-5 text-blue-400" />,
-      tag: 'Improved',
-      tagColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-      title: 'Mobile Subtitle & Screen Flicker Fixes',
-      desc: 'Eliminated video canvas flickering and screen dimming when subtitles appear on mobile browsers, with reliable caption toggle-off persistence.',
-    },
-    {
-      icon: <FolderPlus className="h-5 w-5 text-purple-400" />,
-      tag: 'Improved',
-      tagColor: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
-      title: 'Flexible Movie & Series Episode Handling',
-      desc: 'Smart cross-category fallback ensures series categorized under Movies or multi-part titles play all seasons and episodes seamlessly.',
-    },
-    {
-      icon: <Play className="h-5 w-5 text-emerald-400" />,
+      icon: <Settings className="h-5 w-5 text-emerald-400" />,
       tag: 'Improved',
       tagColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-      title: 'Universal Config Import & Copy Support',
-      desc: 'Classic config paste now auto-detects Device ID 1 & 2 alongside MAC and credentials, with robust clipboard copy fallback across all mobile & TV browsers.',
+      title: 'Streamlined Player Controls & Settings',
+      desc: 'Video fit modes and proxy preferences are now neatly organized inside the player Settings menu, and clicking Settings toggles the menu open/closed smoothly.',
+    },
+    {
+      icon: <Subtitles className="h-5 w-5 text-purple-400" />,
+      tag: 'Improved',
+      tagColor: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
+      title: 'Custom Captions & Live Subtitle Playback',
+      desc: 'Enjoy fine-tuned subtitle appearance with customizable font sizing, colors, and backgrounds alongside improved subtitle track compatibility for live streams.',
     },
     {
       icon: <Gauge className="h-5 w-5 text-amber-400" />,
       tag: 'Feature',
       tagColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-      title: 'Press & Hold for 2x Speed',
-      desc: 'Easily speed through scenes by pressing and holding anywhere on the video player for instant 2x fast playback.',
+      title: 'Press & Hold for 2x Fast Forward',
+      desc: 'Quickly skim through scenes by pressing and holding anywhere on the video screen for instant 2x speed playback.',
     },
   ];
 

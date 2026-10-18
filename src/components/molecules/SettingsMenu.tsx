@@ -8,7 +8,16 @@ import {
   GoogleCastButton,
   AirPlayButton,
 } from '@vidstack/react';
-import { ChevronRightIcon, CheckIcon, ChevronLeftIcon, X, Airplay } from 'lucide-react';
+import {
+  ChevronRightIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  X,
+  Airplay,
+  ShieldCheck,
+  ShieldAlert,
+  Maximize2,
+} from 'lucide-react';
 import { FaChromecast } from 'react-icons/fa';
 
 export const SettingsMenu = React.memo(() => {
@@ -21,6 +30,10 @@ export const SettingsMenu = React.memo(() => {
     setFocusedIndex,
     receivers,
     handleCast,
+    useProxy,
+    setUseProxy,
+    fitMode,
+    cycleFitMode,
   } = useVideoContext();
 
   const qualities = useVideoQualityOptions({ auto: true, sort: 'ascending' });
@@ -142,20 +155,24 @@ export const SettingsMenu = React.memo(() => {
   return (
     <div
       ref={settingsMenuRef}
-      className="absolute bottom-[calc(100%+12px)] right-[-10px] z-50 flex w-56 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-base text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl transition-all"
+      className="settings-menu-container absolute bottom-[calc(100%+14px)] right-0 z-50 flex w-64 origin-bottom-right flex-col rounded-2xl border border-white/10 bg-gray-950/95 p-2 text-sm text-gray-100 shadow-[0_12px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl transition-all"
     >
       {/* MAIN MENU */}
       {activeSettingsMenu === 'main' && (
         <div className="flex flex-col space-y-1">
+          <div className="border-b border-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
+            Playback Settings
+          </div>
+
           <button
             data-focusable="true"
             data-control="settings-item"
-            onClick={() => handleMenuChange('quality')} // 👈 Updated
-            className="flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+            onClick={() => handleMenuChange('quality')}
+            className="flex items-center justify-between rounded-xl px-3 py-2.5 transition-colors hover:bg-white/10 focus:bg-white/15 focus:outline-none"
           >
-            <span>Quality</span>
-            <div className="flex items-center text-gray-400">
-              <span className="mr-1 text-xs">
+            <span className="font-medium text-gray-200">Quality</span>
+            <div className="flex items-center gap-1.5 text-gray-400">
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-gray-300">
                 {qualities.selectedValue === 'auto'
                   ? 'Auto'
                   : `${qualities.selectedQuality?.height}p`}
@@ -168,10 +185,10 @@ export const SettingsMenu = React.memo(() => {
             <button
               data-focusable="true"
               data-control="settings-item"
-              onClick={() => handleMenuChange('audio')} // 👈 Updated
-              className="flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+              onClick={() => handleMenuChange('audio')}
+              className="flex items-center justify-between rounded-xl px-3 py-2.5 transition-colors hover:bg-white/10 focus:bg-white/15 focus:outline-none"
             >
-              <span>Audio</span>
+              <span className="font-medium text-gray-200">Audio</span>
               <div className="flex items-center text-gray-400">
                 <ChevronRightIcon className="h-4 w-4" />
               </div>
@@ -181,15 +198,65 @@ export const SettingsMenu = React.memo(() => {
           <button
             data-focusable="true"
             data-control="settings-item"
-            onClick={() => handleMenuChange('subtitles')} // 👈 Updated
-            className="flex items-center justify-between rounded px-3 py-2 transition-colors hover:bg-white/20 focus:bg-white/20 focus:outline-none"
+            onClick={() => handleMenuChange('subtitles')}
+            className="flex items-center justify-between rounded-xl px-3 py-2.5 transition-colors hover:bg-white/10 focus:bg-white/15 focus:outline-none"
           >
-            <span>Captions</span>
-            <div className="flex items-center text-gray-400">
-              <span className="mr-1 text-xs">
+            <span className="font-medium text-gray-200">Captions</span>
+            <div className="flex items-center gap-1.5 text-gray-400">
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-gray-300">
                 {activeTextTrack ? (activeTextTrack.label || 'On') : 'Off'}
               </span>
               <ChevronRightIcon className="h-4 w-4" />
+            </div>
+          </button>
+
+          {/* Aspect Ratio / Fit Mode */}
+          <button
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => {
+              if (cycleFitMode) {
+                cycleFitMode();
+              }
+            }}
+            className="flex items-center justify-between rounded-xl px-3 py-2.5 transition-colors hover:bg-white/10 focus:bg-white/15 focus:outline-none"
+          >
+            <span className="font-medium text-gray-200">Aspect Ratio</span>
+            <div className="flex items-center gap-1.5 text-gray-400">
+              <span className="rounded bg-white/10 px-1.5 py-0.5 text-xs capitalize font-medium text-gray-300">
+                {fitMode || 'contain'}
+              </span>
+              <Maximize2 className="h-3.5 w-3.5" />
+            </div>
+          </button>
+
+          {/* Proxy Mode Toggle */}
+          <button
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => {
+              if (setUseProxy) {
+                setUseProxy(!useProxy);
+              }
+            }}
+            className="flex items-center justify-between rounded-xl px-3 py-2.5 transition-colors hover:bg-white/10 focus:bg-white/15 focus:outline-none"
+          >
+            <span className="font-medium text-gray-200">Stream Proxy</span>
+            <div className="flex items-center gap-1.5 text-gray-400">
+              <span
+                className={`rounded px-1.5 py-0.5 text-xs font-medium ${
+                  useProxy
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-white/10 text-gray-300'
+                }`}
+              >
+                {useProxy ? 'Enabled' : 'Direct'}
+              </span>
+              {useProxy ? (
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <ShieldAlert className="h-4 w-4 text-gray-400" />
+              )}
             </div>
           </button>
 
@@ -197,9 +264,9 @@ export const SettingsMenu = React.memo(() => {
             data-focusable="true"
             data-control="settings-close"
             onClick={() => setIsSettingsMenuOpen(false)}
-            className="mt-1 flex items-center justify-between rounded border-t border-gray-700/60 px-3 pb-1 pt-2 text-red-400 transition-colors hover:bg-white/10 focus:bg-white/10 focus:outline-none"
+            className="mt-1 flex items-center justify-between rounded-xl border-t border-white/10 px-3 py-2 text-rose-400 transition-colors hover:bg-rose-500/10 focus:bg-rose-500/20 focus:outline-none"
           >
-            <span>Close Menu</span>
+            <span className="font-medium">Close Menu</span>
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -616,6 +683,15 @@ export const SettingsMenu = React.memo(() => {
             data-focusable="true"
             data-control="settings-item"
             onClick={() => {
+              try {
+                // If native webkit picker is directly available on the underlying video element
+                const videoEl = document.querySelector('video') as any;
+                if (videoEl && typeof videoEl.webkitShowPlaybackTargetPicker === 'function') {
+                  videoEl.webkitShowPlaybackTargetPicker();
+                }
+              } catch (err) {
+                console.warn('[SettingsMenu] Native AirPlay prompt error:', err);
+              }
               setIsSettingsMenuOpen(false);
               setFocusedIndex(0);
             }}

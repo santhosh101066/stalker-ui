@@ -61,6 +61,9 @@ export const TVControls = React.memo(() => {
     useProxy,
     setUseProxy,
     controlsVisible,
+    streamError,
+    isRecovering,
+    retryCount,
   } = useVideoContext();
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -104,7 +107,7 @@ export const TVControls = React.memo(() => {
     : '...';
 
   return (
-    <div className="pointer-events-auto absolute bottom-1 left-1 right-1 p-1 text-white md:bottom-4 md:left-4 md:right-4 md:p-2.5">
+    <div className={`${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute bottom-1 left-1 right-1 p-1 text-white md:bottom-4 md:left-4 md:right-4 md:p-2.5`}>
       <div className="rounded-lg border border-gray-700/80 bg-gray-800 bg-opacity-60 p-1 shadow-2xl md:p-2.5">
         <div className="mb-0.5 flex items-center justify-between md:mb-2">
           <div className="flex min-w-0 items-center">
@@ -128,21 +131,35 @@ export const TVControls = React.memo(() => {
         </div>
 
         <div className="ml-8 md:ml-16">
-          <div className="flex items-center justify-between rounded-sm bg-red-700 bg-opacity-80 p-0.5 px-1.5 md:p-1.5 md:px-3">
+          <div
+            className={`flex items-center justify-between rounded-sm p-0.5 px-1.5 md:p-1.5 md:px-3 ${
+              streamError
+                ? 'bg-amber-600/90 text-white shadow-sm'
+                : isRecovering
+                  ? 'bg-blue-600/90 text-white animate-pulse'
+                  : 'bg-red-700 bg-opacity-80 text-white'
+            }`}
+          >
             <span className="truncate text-[10px] font-semibold md:text-base">
-              {currentProgName}
+              {streamError
+                ? `STB Notice: Channel unavailable (${streamError.includes('404') ? '404' : streamError.includes('403') ? '403' : 'Signal Loss'})`
+                : isRecovering
+                  ? `STB Status: Connecting to stream... (${retryCount > 0 ? `Attempt ${retryCount}` : 'Establishing signal'})`
+                  : currentProgName}
             </span>
             <span className="ml-1.5 flex-shrink-0 text-[8px] md:text-sm">
-              {currentProgTime}
+              {streamError ? 'OFFLINE' : isRecovering ? 'CONNECTING' : currentProgTime}
             </span>
           </div>
 
           <div className="flex items-center justify-between p-0.5 px-1.5 md:p-1.5 md:px-3">
             <span className="text-[10px] text-gray-200 md:text-base">
-              {nextProgName}
+              {streamError
+                ? 'Use Ch +/- (Page Up/Down) or Channel List to switch channels'
+                : nextProgName}
             </span>
             <span className="text-[8px] text-gray-300 md:text-sm">
-              {nextProgTime}
+              {streamError ? '' : nextProgTime}
             </span>
           </div>
         </div>
@@ -179,35 +196,12 @@ export const TVControls = React.memo(() => {
           </div>
 
           <div className="flex items-center gap-1.5 md:gap-4">
-            <button
-              data-focusable="true"
-              className="hidden text-white hover:text-blue-400 md:block"
-              onClick={() => setUseProxy(!useProxy)}
-              title="Proxy"
-            >
-              {!useProxy ? <ShieldX /> : <ShieldCheck />}
-            </button>
-            <button
-              data-focusable="true"
-              onClick={onCycleFitMode}
-              className="hidden text-white hover:text-blue-400 md:block"
-              title="Video Scale"
-            >
-              {fitMode === 'contain' && (
-                <Shrink className="h-5 w-5 md:h-6 md:w-6" />
-              )}
-              {fitMode === 'cover' && (
-                <SquareDashedBottomCode className="h-5 w-5 md:h-6 md:w-6" />
-              )}
-              {fitMode === 'fill' && (
-                <Maximize2 className="h-5 w-5 md:h-6 md:w-6" />
-              )}
-            </button>
-
             <div className="relative flex items-center gap-1.5">
               {!isReceiver && (
                 <button
                   data-focusable="true"
+                  data-control="cast-button"
+                  title="Cast"
                   onClick={() => {
                     refreshReceivers();
                     if (isSettingsMenuOpen && activeSettingsMenu === 'cast') {
@@ -222,17 +216,23 @@ export const TVControls = React.memo(() => {
                   <FaChromecast className="h-4 w-4 md:h-6 md:w-6" />
                 </button>
               )}
-              <div className="relative flex items-center justify-center">
-                {
-                  <button
-                    data-focusable="true"
-                    onClick={() => onSetIsSettingsMenuOpen((v) => !v)}
-                    className="hidden text-white hover:text-blue-400 md:block"
-                  >
-                    <SettingsIcon className="h-4 w-4 md:h-6 md:w-6" />
-                  </button>
-                }
-                {/* 👇 Menu ippo intha relative div-ku ulla irukkirathunala, correct-a button mela ukkarum */}
+              <div className="settings-menu-container relative flex items-center justify-center">
+                <button
+                  data-focusable="true"
+                  data-control="settings-menu"
+                  title="Settings"
+                  onClick={() => {
+                    if (isSettingsMenuOpen) {
+                      onSetIsSettingsMenuOpen(false);
+                    } else {
+                      onSetIsSettingsMenuOpen(true);
+                      onActiveSettingsMenuChange('main');
+                    }
+                  }}
+                  className="hidden text-white hover:text-blue-400 md:block"
+                >
+                  <SettingsIcon className="h-4 w-4 md:h-6 md:w-6" />
+                </button>
                 <SettingsMenu />
               </div>
             </div>

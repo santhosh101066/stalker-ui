@@ -15,8 +15,12 @@ import {
   useMediaRemote,
   useCaptionOptions,
   useMediaState,
+  isGoogleCastProvider,
   type PlayerSrc,
+  type GoogleCastPromptError,
+  type MediaProviderAdapter,
 } from '@vidstack/react';
+import { toast } from 'react-toastify';
 import '@vidstack/react/player/styles/base.css';
 
 import TvChannelList, {
@@ -27,6 +31,7 @@ import EpisodeOverlay, {
 } from '@/components/organisms/EpisodeOverlay';
 import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
 import { AlertCircle, RotateCcw, X } from 'lucide-react';
+import { ToastContainer } from 'react-toastify';
 import '@/components/organisms/VideoPlayerContent.css';
 
 /**
@@ -80,6 +85,9 @@ import { TopBar } from '@/components/organisms/TopBar';
 import { TVControls } from '@/components/organisms/TVControls';
 import { VODControls } from '@/components/organisms/VODControls';
 import { useVideoContext } from '@/context/video';
+
+import { usePlayerKeyNavigation } from './player/usePlayerKeyNavigation';
+import { usePlayerGestures } from './player/usePlayerGestures';
 
 const VideoPlayerContent: React.FC = () => {
   const {
@@ -153,15 +161,8 @@ const VideoPlayerContent: React.FC = () => {
   const remote = useMediaRemote(playerRef);
   const tvChannelListRef = useRef<TvChannelListRef>(null);
   const episodeOverlayRef = useRef<EpisodeOverlayRef>(null);
-  const [showExitToast, setShowExitToast] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const backPressRef = useRef<NodeJS.Timeout | null>(null);
-  const lastTouchTime = useRef(0);
   const isKeyboardModeRef = useRef(false);
-  const longPressTimerRef = useRef<any>(null);
-  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
-  const lastTapReleaseTimeRef = useRef<number>(0);
-  const singleTapTimeoutRef = useRef<any>(null);
   const speedBannerRef = useRef<HTMLDivElement>(null);
   const [captionSize, setCaptionSize] = useState<string>(() => localStorage.getItem('stalker_caption_size') || 'normal');
   const [captionColor, setCaptionColor] = useState<string>(() => localStorage.getItem('stalker_caption_color') || '#ffffff');
@@ -198,35 +199,83 @@ const VideoPlayerContent: React.FC = () => {
     }
   }, [captionSize]);
 
-  // Detect pointer vs keyboard usage to hide focus highlights on touch/click
-  useEffect(() => {
-    const handleKeyDown = () => {
-      isKeyboardModeRef.current = true;
-    };
-    const handlePointerDown = () => {
-      isKeyboardModeRef.current = false;
-      const focusedElements = document.querySelectorAll('.focused');
-      focusedElements.forEach((el) => el.classList.remove('focused'));
-    };
+  // Synchronous Navigation Ref
+  const navRef = useRef({
+    index: focusedIndex ?? 0,
+    isSettingsOpen: isSettingsMenuOpen,
+    isControlsVisible: controlsVisible,
+    isEpisodeListOpen: showEpisodeList,
+  });
 
-    window.addEventListener('keydown', handleKeyDown, { capture: true });
-    window.addEventListener('pointerdown', handlePointerDown, {
-      capture: true,
-    });
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown, { capture: true });
-      window.removeEventListener('pointerdown', handlePointerDown, {
-        capture: true,
-      });
-    };
-  }, []);
-
-  // Cleanup refs
   useEffect(() => {
-    return () => {
-      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-    };
-  }, []);
+    navRef.current.isSettingsOpen = isSettingsMenuOpen;
+  }, [isSettingsMenuOpen]);
+  useEffect(() => {
+    navRef.current.isControlsVisible = controlsVisible;
+    if (!controlsVisible && isSettingsMenuOpen) {
+      setIsSettingsMenuOpen(false);
+    }
+  }, [controlsVisible, isSettingsMenuOpen, setIsSettingsMenuOpen]);
+  useEffect(() => {
+    navRef.current.isEpisodeListOpen = showEpisodeList;
+  }, [showEpisodeList]);
+
+  const setFocusSync = useCallback(
+    (idx: number) => {
+      navRef.current.index = idx;
+      setFocusedIndex(idx);
+    },
+    [setFocusedIndex]
+  );
+
+  const { getVisibleFocusableElements, showExitToast } = usePlayerKeyNavigation({
+    playerContainerRef,
+    settingsMenuRef,
+    navRef,
+    streamError,
+    showChannelList,
+    showEpisodeList,
+    tvChannelListRef,
+    episodeOverlayRef,
+    contentType,
+    channelInfo,
+    toggleFavorite,
+    toggleChannelList,
+    showControlsAndCursor,
+    onPrevChannel,
+    onNextChannel,
+    handleSkipButtonClick,
+    setFocusSync,
+    remote,
+    setIsSettingsMenuOpen,
+    setControlsVisible,
+    playPrevEpisode,
+    playNextEpisode,
+    isReportModalOpen,
+    setIsReportModalOpen,
+    dismissStreamError,
+    showNextEpisodeButton,
+    setShowNextEpisodeButton,
+    setShowEpisodeList,
+    onBack,
+    seekOverlay,
+  });
+
+  const {
+    handleTouchStart,
+    handleTouchEnd,
+    handlePointerDown,
+    handlePointerUp,
+    lastTouchTime,
+  } = usePlayerGestures({
+    playerRef,
+    playerContainerRef,
+    controlsVisible,
+    setControlsVisible,
+    handleSkipButtonClick,
+    remote,
+    speedBannerRef,
+  });
 
   // TV Browser unexpected pause / stall recovery listener
   useEffect(() => {
@@ -263,416 +312,6 @@ const VideoPlayerContent: React.FC = () => {
       player.removeEventListener('stalled', handleStalled);
     };
   }, [reloadTrigger, useProxy, playerRef]);
-
-  // 🚀 FIX 1: Synchronous Navigation Ref (Prevents getting stuck on fast clicks)
-  const navRef = useRef({
-    index: focusedIndex ?? 0,
-    isSettingsOpen: isSettingsMenuOpen,
-    isControlsVisible: controlsVisible,
-    isEpisodeListOpen: showEpisodeList,
-  });
-
-  // Keep ref in sync with React state
-  useEffect(() => {
-    navRef.current.isSettingsOpen = isSettingsMenuOpen;
-  }, [isSettingsMenuOpen]);
-  useEffect(() => {
-    navRef.current.isControlsVisible = controlsVisible;
-  }, [controlsVisible]);
-  useEffect(() => {
-    navRef.current.isEpisodeListOpen = showEpisodeList;
-  }, [showEpisodeList]);
-
-  // Handle auto-focus sync on change
-  const setFocusSync = useCallback(
-    (idx: number) => {
-      navRef.current.index = idx;
-      setFocusedIndex(idx);
-    },
-    [setFocusedIndex]
-  );
-
-  const getVisibleFocusableElements = useCallback((): HTMLElement[] => {
-    if (!playerContainerRef.current) return [];
-
-    // Prioritize Stream Playback Error modal focusables if open
-    if (streamError) {
-      const errorFocusables = Array.from(
-        playerContainerRef.current.querySelectorAll<HTMLElement>(
-          '[data-error-modal="true"] [data-focusable="true"]'
-        )
-      ).filter((el) => {
-        const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0;
-      });
-      if (errorFocusables.length > 0) return errorFocusables;
-    }
-
-    // Tizen TV settings menu items are nested.
-    if (navRef.current.isSettingsOpen && settingsMenuRef.current) {
-      const menuFocusables = Array.from(
-        settingsMenuRef.current.querySelectorAll<HTMLElement>(
-          '[data-focusable="true"]'
-        )
-      ).filter((el) => {
-        // filter out elements inside hidden menus
-        const parentMenu = el.closest('[data-submenu]');
-        if (parentMenu) {
-          return parentMenu.getAttribute('data-open') === 'true';
-        }
-        return true;
-      });
-      if (menuFocusables.length > 0) return menuFocusables;
-    }
-
-    const elements = Array.from(
-      playerContainerRef.current.querySelectorAll<HTMLElement>(
-        '[data-focusable="true"]'
-      )
-    );
-
-    return elements.filter((el) => {
-      // 1. Ensure element is visible
-      const rect = el.getBoundingClientRect();
-      const isVisible = rect.width > 0 && rect.height > 0;
-      if (!isVisible) return false;
-
-      // 2. Filter out elements in hidden menus
-      const parentMenu = el.closest('.more-options-menu');
-      if (parentMenu) {
-        // Only focus if the menu is open
-        return true;
-      }
-
-      // If settings menu is open but it's not the active focused list, don't focus outer elements
-      if (navRef.current.isSettingsOpen) {
-        return el.closest('.settings-menu-container') !== null;
-      }
-
-      return true;
-    });
-  }, [playerContainerRef, settingsMenuRef]);
-
-  // TV Key Navigation Logic
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || (!e.isTrusted && e.keyCode === 0)) return;
-      const wereControlsHidden = !navRef.current.isControlsVisible;
-
-      e.stopPropagation();
-
-      // Direct Global TV Keys
-      if (e.keyCode === 405 && contentType === 'tv' && channelInfo) {
-        e.preventDefault();
-        toggleFavorite(channelInfo);
-        return;
-      } else if (e.keyCode === 10073) {
-        e.preventDefault();
-        if (contentType === 'tv') toggleChannelList();
-        return;
-      }
-
-      if (showChannelList) {
-        tvChannelListRef.current?.handleKeyDown(e);
-        return;
-      }
-
-      if (showEpisodeList) {
-        episodeOverlayRef.current?.handleKeyDown(e);
-        return;
-      }
-
-      const focusable = getVisibleFocusableElements();
-      const isMenuOpen = navRef.current.isSettingsOpen;
-
-      let currentIndex = navRef.current.index;
-      currentIndex = Math.max(0, Math.min(currentIndex, focusable.length - 1));
-      const focusedElement = focusable[currentIndex];
-
-      // Handle Directional & OK Keys
-      if ([37, 38, 39, 40, 13].includes(e.keyCode)) {
-        if (wereControlsHidden) {
-          e.preventDefault();
-          showControlsAndCursor();
-
-          // Special Live TV shortcut: Left/Right key switches channels immediately on first press
-          if (contentType === 'tv') {
-            if (e.keyCode === 37) onPrevChannel?.();
-            if (e.keyCode === 39) onNextChannel?.();
-          }
-
-          // Special VOD shortcut: Left/Right key seeks immediately on first press
-          if (contentType !== 'tv') {
-            if (e.keyCode === 37) handleSkipButtonClick(-10, true);
-            if (e.keyCode === 39) handleSkipButtonClick(10, true);
-          }
-          return;
-        }
-
-        // Controls are visible
-        showControlsAndCursor();
-
-        if (contentType === 'tv') {
-          // --- TV Mode ---
-          switch (e.keyCode) {
-            case 37: // Left
-              e.preventDefault();
-              if (!isMenuOpen) {
-                onPrevChannel?.();
-              } else if (currentIndex > 0) {
-                setFocusSync(currentIndex - 1);
-              }
-              break;
-            case 39: // Right
-              e.preventDefault();
-              if (!isMenuOpen) {
-                onNextChannel?.();
-              } else if (currentIndex < focusable.length - 1) {
-                setFocusSync(currentIndex + 1);
-              }
-              break;
-            case 38: // Up
-              e.preventDefault();
-              setFocusSync(currentIndex > 0 ? currentIndex - 1 : 0);
-              break;
-            case 40: // Down
-              e.preventDefault();
-              setFocusSync(
-                currentIndex < focusable.length - 1
-                  ? currentIndex + 1
-                  : currentIndex
-              );
-              break;
-            case 13: // Enter
-              e.preventDefault();
-              if (focusedElement) {
-                const control = focusedElement.getAttribute('data-control');
-                if (control === 'play-pause') {
-                  remote.togglePaused();
-                } else if (control === 'fullscreen') {
-                  remote.toggleFullscreen();
-                } else if (control === 'settings-menu') {
-                  focusedElement.click();
-                  setIsSettingsMenuOpen(true);
-                  setFocusSync(0);
-                } else {
-                  focusedElement.click();
-                }
-              }
-              break;
-          }
-        } else {
-          // --- VOD Mode ---
-          switch (e.keyCode) {
-            case 37: // Left
-              e.preventDefault();
-              if (isMenuOpen) {
-                if (currentIndex > 0) setFocusSync(currentIndex - 1);
-              } else if (
-                focusedElement?.getAttribute('data-control') === 'seekbar' ||
-                seekOverlay !== null
-              ) {
-                handleSkipButtonClick(-10, true);
-              } else {
-                const minIndex = 1;
-                if (currentIndex > minIndex) {
-                  setFocusSync(currentIndex - 1);
-                }
-              }
-              break;
-            case 39: // Right
-              e.preventDefault();
-              if (isMenuOpen) {
-                if (currentIndex < focusable.length - 1)
-                  setFocusSync(currentIndex + 1);
-              } else if (
-                focusedElement?.getAttribute('data-control') === 'seekbar' ||
-                seekOverlay !== null
-              ) {
-                handleSkipButtonClick(10, true);
-              } else {
-                if (currentIndex < focusable.length - 1) {
-                  setFocusSync(currentIndex + 1);
-                }
-              }
-              break;
-            case 38: // Up
-              e.preventDefault();
-              if (isMenuOpen) {
-                setFocusSync(currentIndex > 0 ? currentIndex - 1 : 0);
-              } else {
-                setFocusSync(0); // Focus seekbar (index 0)
-              }
-              break;
-            case 40: // Down
-              e.preventDefault();
-              if (isMenuOpen) {
-                setFocusSync(
-                  currentIndex < focusable.length - 1
-                    ? currentIndex + 1
-                    : currentIndex
-                );
-              } else if (
-                focusedElement?.getAttribute('data-control') === 'seekbar'
-              ) {
-                const playIdx = focusable.findIndex(
-                  (el) => el.getAttribute('data-control') === 'play-pause'
-                );
-                setFocusSync(playIdx !== -1 ? playIdx : 1);
-              } else {
-                setControlsVisible(false); // Hide controls
-              }
-              break;
-            case 13: // Enter
-              e.preventDefault();
-              if (focusedElement) {
-                const control = focusedElement.getAttribute('data-control');
-                if (control === 'play-pause') {
-                  remote.togglePaused();
-                } else if (control === 'fullscreen') {
-                  remote.toggleFullscreen();
-                } else if (control === 'settings-menu') {
-                  focusedElement.click();
-                  setIsSettingsMenuOpen(true);
-                  setFocusSync(0);
-                } else {
-                  focusedElement.click();
-                }
-              }
-              break;
-          }
-        }
-        return;
-      }
-
-      // Handle non-directional and non-OK keys
-      switch (e.keyCode) {
-        case 415:
-        case 19:
-        case 10252: // Play/Pause
-          e.preventDefault();
-          remote.togglePaused();
-          break;
-        case 412: // Rewind
-          e.preventDefault();
-          contentType === 'tv' ? onPrevChannel?.() : handleSkipButtonClick(-30);
-          break;
-        case 417: // Fast Forward
-          e.preventDefault();
-          contentType === 'tv' ? onNextChannel?.() : handleSkipButtonClick(30);
-          break;
-        case 427: // Channel Down
-        case 10232: // MediaTrackPrevious
-          e.preventDefault();
-          if (contentType === 'tv') onPrevChannel?.();
-          else if (contentType === 'series') playPrevEpisode?.();
-          break;
-        case 428: // Channel Up
-        case 10233: // MediaTrackNext
-          e.preventDefault();
-          if (contentType === 'tv') onNextChannel?.();
-          else if (contentType === 'series') playNextEpisode?.();
-          break;
-        case 0:
-        case 10009:
-        case 8: // Back/Return
-          e.preventDefault();
-          e.stopPropagation();
-
-          if (isReportModalOpen) {
-            setIsReportModalOpen(false);
-            return;
-          }
-
-          if (streamError) {
-            dismissStreamError();
-            return;
-          }
-
-          if (showNextEpisodeButton) {
-            setShowNextEpisodeButton(false);
-            return;
-          }
-
-          if (showEpisodeList) {
-            setShowEpisodeList(false);
-            setFocusSync(0);
-            return;
-          }
-
-          if (isMenuOpen) {
-            const activeTarget =
-              document.activeElement ||
-              settingsMenuRef.current ||
-              document.body;
-            activeTarget.dispatchEvent(
-              new KeyboardEvent('keydown', {
-                key: 'Escape',
-                code: 'Escape',
-                bubbles: true,
-              })
-            );
-            setTimeout(() => {
-              const anyMenuOpen = document.querySelector('[data-open]');
-              if (!anyMenuOpen) {
-                setIsSettingsMenuOpen(false);
-                setFocusSync(0);
-              } else {
-                setFocusSync(0);
-              }
-            }, 150);
-            return;
-          }
-
-          if (document.fullscreenElement) {
-            remote.toggleFullscreen();
-            return;
-          }
-
-          if (backPressRef.current) {
-            clearTimeout(backPressRef.current);
-            backPressRef.current = null;
-            setShowExitToast(false);
-            onBack();
-          } else {
-            setShowExitToast(true);
-            backPressRef.current = setTimeout(() => {
-              backPressRef.current = null;
-              setShowExitToast(false);
-            }, 2000);
-          }
-          break;
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown, { capture: true });
-    return () =>
-      document.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [
-    showChannelList,
-    showEpisodeList,
-    setShowEpisodeList,
-    contentType,
-    remote,
-    handleSkipButtonClick,
-    onPrevChannel,
-    onNextChannel,
-    channelInfo,
-    toggleFavorite,
-    onBack,
-    toggleChannelList,
-    setIsSettingsMenuOpen,
-    showControlsAndCursor,
-    getVisibleFocusableElements,
-    setFocusSync,
-    playNextEpisode,
-    playPrevEpisode,
-    settingsMenuRef,
-    setControlsVisible,
-    seekOverlay,
-    showNextEpisodeButton,
-    setShowNextEpisodeButton,
-  ]);
 
   // Handle Focus CSS Classes
   useEffect(() => {
@@ -717,9 +356,13 @@ const VideoPlayerContent: React.FC = () => {
       !showEpisodeList
     ) {
       const timer = setTimeout(() => {
-        const focusable = getVisibleFocusableElements();
+        // Only set default focus if not already focused on an element
+        if (navRef.current.index !== null && navRef.current.index !== undefined && navRef.current.index >= 0) {
+          const focusable = getVisibleFocusableElements();
+          if (focusable[navRef.current.index]) return;
+        }
 
-        // Always focus the play-pause button by default
+        const focusable = getVisibleFocusableElements();
         const defaultIndex = focusable.findIndex(
           (el) => el.getAttribute('data-control') === 'play-pause'
         );
@@ -741,168 +384,82 @@ const VideoPlayerContent: React.FC = () => {
     contentType,
   ]);
 
+  const [isCasting, setIsCasting] = useState(false);
+
   const videoSrc = useMemo<PlayerSrc>(() => {
-    const activeUrl =
-      (useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl) || '';
+    // If currently casting to Chromecast, always use proxied streamUrl
+    const activeUrl = isCasting
+      ? streamUrl || rawStreamUrl || ''
+      : (useProxy ? streamUrl || rawStreamUrl : rawStreamUrl || streamUrl) || '';
     if (!activeUrl) return '';
     const isM3u8 =
       (rawStreamUrl && rawStreamUrl.toLowerCase().includes('m3u8')) ||
-      activeUrl.toLowerCase().includes('m3u8');
+      activeUrl.toLowerCase().includes('m3u8') ||
+      isCasting;
     return {
       src: activeUrl,
       type: isM3u8 ? 'application/x-mpegurl' : 'video/mp4',
     } as PlayerSrc;
-  }, [useProxy, streamUrl, rawStreamUrl]);
+  }, [isCasting, useProxy, streamUrl, rawStreamUrl]);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    lastTouchTime.current = Date.now();
-
-    const target = e.target as HTMLElement;
-    if (
-      target &&
-      (target.closest('button') ||
-        target.closest('.media-controls') ||
-        target.closest('.more-options-menu') ||
-        target.closest('.episode-overlay') ||
-        target.closest('.channel-list'))
-    ) {
-      return;
-    }
-
-    if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      const touchX = touch.clientX;
-      const touchY = touch.clientY;
-
-      longPressTimerRef.current = setTimeout(() => {
-        const player = playerRef.current;
-        if (player) {
-          player.playbackRate = 2.0;
-          if (speedBannerRef.current) {
-            speedBannerRef.current.style.display = 'flex';
-          }
+  const handleGoogleCastPromptError = useCallback((error: GoogleCastPromptError) => {
+    console.warn('[VideoPlayer] Google Cast prompt error:', error.code, error.message);
+    switch (error.code) {
+      case 'CANCEL':
+        // User intentionally closed the cast dialog, no toast required
+        break;
+      case 'CAST_NOT_AVAILABLE':
+        toast.info('Google Cast is not available in this browser.');
+        break;
+      case 'NO_DEVICES_AVAILABLE':
+        toast.info('No Google Cast devices found on the local network.');
+        break;
+      case 'TIMEOUT':
+        toast.error('Google Cast connection timed out.');
+        break;
+      case 'RECEIVER_UNAVAILABLE':
+        toast.error('Selected Cast receiver is unavailable.');
+        break;
+      case 'LOAD_MEDIA_FAILED':
+        toast.error('Failed to load media on Google Cast device.');
+        break;
+      case 'SESSION_ERROR':
+      case 'CHANNEL_ERROR':
+        toast.error('Google Cast session error occurred.');
+        break;
+      default:
+        if (error.message) {
+          toast.error(`Cast error: ${error.message}`);
         }
-      }, 450);
-
-      touchStartPosRef.current = { x: touchX, y: touchY };
+        break;
     }
-  };
+  }, []);
 
-  const handlePointerDown = (e: React.PointerEvent) => {
-    // Only handle mouse primary button (left-click hold) on desktop
-    if (e.pointerType === 'mouse' && e.button === 0) {
-      const target = e.target as HTMLElement;
-      if (
-        target &&
-        (target.closest('button') ||
-          target.closest('.media-controls') ||
-          target.closest('.more-options-menu') ||
-          target.closest('.episode-overlay') ||
-          target.closest('.channel-list'))
-      ) {
-        return;
-      }
+  const handleProviderSetup = useCallback((provider: MediaProviderAdapter) => {
+    if (isGoogleCastProvider(provider)) {
+      console.log('[VideoPlayer] Google Cast provider initialized', provider);
+      setIsCasting(true);
 
-      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = setTimeout(() => {
-        const player = playerRef.current;
-        if (player) {
-          player.playbackRate = 2.0;
-          if (speedBannerRef.current) {
-            speedBannerRef.current.style.display = 'flex';
-          }
-        }
-      }, 450);
+      // Ensure that when Cast loads the source on the receiver, it always receives the proxied URL
+      const origLoadSource = provider.loadSource.bind(provider);
+      provider.loadSource = async (src: any) => {
+        const proxiedTargetUrl = streamUrl || src.src;
+        console.log('[VideoPlayer] Intercepting Cast loadSource with proxied URL:', proxiedTargetUrl);
+        return origLoadSource({
+          ...src,
+          src: proxiedTargetUrl,
+          type: 'application/x-mpegurl',
+        });
+      };
     }
-  };
+  }, [streamUrl]);
 
-  const handlePointerUp = () => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
+  const handleProviderChange = useCallback((provider: MediaProviderAdapter | null) => {
+    onProviderChange(provider);
+    if (!isGoogleCastProvider(provider)) {
+      setIsCasting(false);
     }
-    const player = playerRef.current;
-    if (player && player.playbackRate === 2.0) {
-      player.playbackRate = 1.0;
-      if (speedBannerRef.current) {
-        speedBannerRef.current.style.display = 'none';
-      }
-    }
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-
-    const player = playerRef.current;
-    if (player && player.playbackRate === 2.0) {
-      player.playbackRate = 1.0;
-      if (speedBannerRef.current) {
-        speedBannerRef.current.style.display = 'none';
-      }
-      e.preventDefault();
-      return;
-    }
-
-    const target = e.target as HTMLElement;
-    if (
-      target &&
-      (target.closest('button') ||
-        target.closest('.media-controls') ||
-        target.closest('.more-options-menu') ||
-        target.closest('.episode-overlay') ||
-        target.closest('.channel-list'))
-    ) {
-      return;
-    }
-
-    const touchDuration = Date.now() - lastTouchTime.current;
-    if (touchDuration < 300 && touchStartPosRef.current) {
-      const changedTouch = e.changedTouches[0];
-      const diffX = Math.abs(changedTouch.clientX - touchStartPosRef.current.x);
-      const diffY = Math.abs(changedTouch.clientY - touchStartPosRef.current.y);
-
-      if (diffX < 20 && diffY < 20) {
-        const now = Date.now();
-        const timeSinceLastTap = now - lastTapReleaseTimeRef.current;
-        lastTapReleaseTimeRef.current = now;
-
-        const containerWidth =
-          playerContainerRef.current?.getBoundingClientRect().width ||
-          window.innerWidth;
-        const tapX = changedTouch.clientX;
-        const ratio = tapX / containerWidth;
-
-        if (timeSinceLastTap < 300) {
-          // Double Tap!
-          if (singleTapTimeoutRef.current) {
-            clearTimeout(singleTapTimeoutRef.current);
-            singleTapTimeoutRef.current = null;
-          }
-
-          if (ratio < 0.3) {
-            handleSkipButtonClick(-10);
-          } else if (ratio > 0.7) {
-            handleSkipButtonClick(10);
-          } else {
-            // Center double-tap → toggle fullscreen
-            remote.toggleFullscreen();
-          }
-        } else {
-          // Single Tap - Toggle controls overlay visibility instead of pausing video
-          if (singleTapTimeoutRef.current) {
-            clearTimeout(singleTapTimeoutRef.current);
-          }
-          singleTapTimeoutRef.current = setTimeout(() => {
-            setControlsVisible(!controlsVisible);
-            singleTapTimeoutRef.current = null;
-          }, 250);
-        }
-      }
-    }
-  };
+  }, [onProviderChange]);
 
   return (
     <div
@@ -929,7 +486,7 @@ const VideoPlayerContent: React.FC = () => {
         className={`group relative h-full w-full overflow-hidden ${!cursorVisible && !controlsVisible ? 'cursor-none' : ''}`}
       >
         <MediaPlayer
-          key={`${rawStreamUrl || streamUrl || ''}-${reloadTrigger}-${useProxy ? 'proxied' : 'direct'}`}
+          key={`stalker-player-${reloadTrigger}-${useProxy ? 'proxied' : 'direct'}`}
           className="media-provider h-full w-full"
           title={
             item?.title || seriesItem?.title || channelInfo?.name || 'Video'
@@ -940,13 +497,16 @@ const VideoPlayerContent: React.FC = () => {
           googleCast={{
             autoJoinPolicy: 'origin_scoped' as any,
             language: 'en-US',
+            receiverApplicationId: 'CC1AD845',
           }}
           crossOrigin
           playsInline
           autoplay
           load="eager"
           ref={playerRef}
-          onProviderChange={onProviderChange}
+          onProviderChange={handleProviderChange}
+          onProviderSetup={handleProviderSetup}
+          onGoogleCastPromptError={handleGoogleCastPromptError}
           onCanPlay={handleCanPlay}
           onTimeUpdate={handleTimeUpdate}
           onPause={handlePause}
@@ -959,7 +519,12 @@ const VideoPlayerContent: React.FC = () => {
           }}
           keyDisabled={true}
         >
-          <MediaProvider>
+          <MediaProvider
+            mediaProps={{
+              'x-webkit-airplay': 'allow',
+              airplay: 'allow',
+            } as any}
+          >
             {item?.subtitles?.map((sub: any, index: number) => (
               <Track
                 key={`item-sub-${itemId || mediaId || ''}-${sub.url}-${index}`}
@@ -1101,7 +666,7 @@ const VideoPlayerContent: React.FC = () => {
             </div>
           )}
 
-          {streamError && (
+          {streamError && contentType !== 'tv' && (
             <div
               data-error-modal="true"
               className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md"
@@ -1174,15 +739,17 @@ const VideoPlayerContent: React.FC = () => {
           )}
 
           {showNextEpisodeButton && (
-            <div className="absolute bottom-24 right-8 z-[90] flex items-center gap-3">
+            <div className="pointer-events-auto absolute bottom-24 right-8 z-[90] flex items-center gap-3">
               <button
+                type="button"
                 data-focusable="true"
                 data-control="next-episode"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   setShowNextEpisodeButton(false);
                   playNextEpisode?.();
                 }}
-                className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/80 px-5 py-3 font-semibold text-white shadow-lg outline-none backdrop-blur-md transition-all duration-200 hover:bg-white/20 focus:border-blue-400 focus:bg-blue-600 focus:ring-2 focus:ring-blue-500"
+                className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-black/80 px-5 py-3 font-semibold text-white shadow-lg outline-none backdrop-blur-md transition-all duration-200 hover:bg-white/20 focus:border-blue-400 focus:bg-blue-600 focus:ring-2 focus:ring-blue-500 active:scale-95"
               >
                 <span>Next Episode</span>
                 <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24">
@@ -1208,15 +775,42 @@ const VideoPlayerContent: React.FC = () => {
           </div>
 
           <BufferingOverlay />
-        </MediaPlayer>
 
-        {showExitToast && (
-          <div className="pointer-events-none fixed bottom-20 left-1/2 z-[9999] -translate-x-1/2 rounded-full border border-gray-700 bg-black/95 px-6 py-3 text-white shadow-2xl backdrop-blur-md transition-all duration-300">
-            <span className="text-sm font-medium tracking-wide">
-              Press BACK again to exit
-            </span>
+          {showExitToast && (
+            <div className="pointer-events-none absolute bottom-20 left-1/2 z-[9999] -translate-x-1/2 rounded-full border border-gray-700 bg-black/95 px-6 py-3 text-white shadow-2xl backdrop-blur-md transition-all duration-300">
+              <span className="text-sm font-medium tracking-wide">
+                Press BACK again to exit
+              </span>
+            </div>
+          )}
+
+          {/* Toast container inside MediaPlayer so toast alerts are displayed in native fullscreen */}
+          <div className="pointer-events-none absolute inset-0 z-[9999] overflow-hidden">
+            <ToastContainer
+              position="bottom-right"
+              autoClose={3000}
+              hideProgressBar={false}
+              newestOnTop={false}
+              closeOnClick
+              rtl={false}
+              pauseOnFocusLoss
+              draggable
+              pauseOnHover
+              theme="dark"
+              toastClassName={(context) =>
+                'pointer-events-auto relative flex p-1 min-h-[60px] rounded-2xl justify-between overflow-hidden cursor-pointer bg-[#0b0f19]/95 border border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.5)] backdrop-blur-md text-gray-200 mb-3 ' +
+                (context?.type === 'success'
+                  ? 'border-l-4 border-l-emerald-500'
+                  : context?.type === 'error'
+                    ? 'border-l-4 border-l-red-500'
+                    : 'border-l-4 border-l-[#3b82f6]')
+              }
+              bodyClassName={() =>
+                'text-sm font-medium p-3 flex items-start text-gray-300'
+              }
+            />
           </div>
-        )}
+        </MediaPlayer>
 
         <ErrorReportModal
           isOpen={isReportModalOpen}

@@ -96,9 +96,20 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const { user, updatePreferences } = useAuth();
   const isTizen = isTizenDevice();
 
+  const handleBackWithProgress = useCallback(() => {
+    saveProgressRef.current?.();
+    onBack();
+  }, [onBack]);
+
   const [localEpisodes, setLocalEpisodes] = useState<any[]>([]);
 
   useEffect(() => {
+    // If episodes were already fetched and passed by parent page, do not make redundant network calls
+    if (incomingEpisodes && incomingEpisodes.length > 0) {
+      setLocalEpisodes([]);
+      return;
+    }
+
     if (
       (contentType === 'series' || contentType === 'movie') &&
       mediaId &&
@@ -122,7 +133,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     } else {
       setLocalEpisodes([]);
     }
-  }, [contentType, mediaId, seasonId]);
+  }, [contentType, mediaId, seasonId, incomingEpisodes]);
 
   const episodes = useMemo(() => {
     return (
@@ -1182,7 +1193,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     isReceiver: isReceiver || false,
     refreshReceivers: refreshReceivers || (() => {}),
 
-    onBack,
+    onBack: handleBackWithProgress,
+    saveProgress,
     toggleFavorite,
     onNextChannel,
     onPrevChannel,

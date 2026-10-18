@@ -32,9 +32,11 @@ export interface VideoState {
     | 'subtitles_size'
     | 'subtitles_color'
     | 'subtitles_bg'
-    | 'cast';
+    | 'cast'
+    | 'fit_mode';
   showSettingsButton: boolean;
   showNextEpisodeButton: boolean;
+  isTransitioningNextEpisode: boolean;
 
   // --- Live TV States ---
   currentProgram: any | null;
@@ -150,6 +152,7 @@ export const useVideoStore = create<VideoState>((set) => ({
   activeSettingsMenu: 'main',
   showSettingsButton: true,
   showNextEpisodeButton: false,
+  isTransitioningNextEpisode: false,
 
   currentProgram: null,
   nextProgram: null,
