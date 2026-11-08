@@ -378,11 +378,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           const effectiveContentType =
             contentType === 'tv'
               ? 'tv'
-              : contentType === 'movie'
-                ? 'movie'
-                : isSeriesPlayback
-                  ? 'series'
-                  : contentType;
+              : isSeriesPlayback
+                ? 'series'
+                : contentType;
           const effectiveSeasonId = isSeriesPlayback
             ? (currentItem?.season_id ??
               (currentSeriesItem as any)?.season_id ??
@@ -398,6 +396,12 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 ? currentItem?.id ?? context.movieId
                 : context.movieId ?? currentItem?.id) ?? null;
 
+          const isActualEpisodeList = Boolean(
+            isSeriesPlayback &&
+              (context.movieId || context.seasonId) &&
+              items.some((i) => i.is_episode || i.series_number !== undefined)
+          );
+
           return (
             <VideoPlayer
               streamUrl={streamUrl}
@@ -412,11 +416,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               item={currentItem}
               seriesItem={currentSeriesItem}
               channels={contentType === 'tv' ? items : undefined}
-              episodes={
-                isSeriesPlayback || currentItem?.is_episode || currentItem?.series_number !== undefined
-                  ? items
-                  : undefined
-              }
+              episodes={isActualEpisodeList ? items : undefined}
               channelInfo={contentType === 'tv' ? currentItem : null}
               previewChannelInfo={contentType === 'tv' ? previewChannel : null}
               onNextChannel={handleNextChannel}

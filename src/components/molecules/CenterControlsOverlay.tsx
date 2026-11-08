@@ -52,7 +52,6 @@ export const CenterControlsOverlay: React.FC<CenterControlsOverlayProps> = React
           {/* Rewind Step Button - Dynamic (10s -> 30s -> 60s -> 180s) */}
           <button
             type="button"
-            data-focusable="true"
             onClick={(e) => {
               e.stopPropagation();
               onSeek(-10);
@@ -92,8 +91,6 @@ export const CenterControlsOverlay: React.FC<CenterControlsOverlayProps> = React
           {/* YouTube-style Center Play / Pause button */}
           <div className="relative flex items-center justify-center">
             <PlayButton
-              data-focusable="true"
-              data-control="center-play-pause"
               className={`group flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-full bg-blue-600/90 text-white shadow-[0_0_25px_rgba(37,99,235,0.45)] border border-white/20 backdrop-blur-md transition-all duration-200 hover:scale-110 hover:bg-blue-500 hover:shadow-[0_0_35px_rgba(59,130,246,0.65)] active:scale-95 ${controlsVisible && !isBuffering ? 'pointer-events-auto' : 'pointer-events-none'} ${
                 isBuffering ? 'opacity-0 scale-75' : 'opacity-100 scale-100'
               }`}
@@ -111,7 +108,6 @@ export const CenterControlsOverlay: React.FC<CenterControlsOverlayProps> = React
           {/* Forward Step Button - Dynamic (10s -> 30s -> 60s -> 180s) */}
           <button
             type="button"
-            data-focusable="true"
             onClick={(e) => {
               e.stopPropagation();
               onSeek(10);

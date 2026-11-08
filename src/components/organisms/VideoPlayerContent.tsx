@@ -34,12 +34,14 @@ import { AlertCircle, RotateCcw, X } from 'lucide-react';
 import { ToastContainer } from 'react-toastify';
 import '@/components/organisms/VideoPlayerContent.css';
 
-/**
- * Child component that lives INSIDE <MediaPlayer> to safely access Vidstack's MediaPlayer context
- */
-const AutoEnableCaptions = React.memo(() => {
+interface AutoEnableCaptionsProps {
+  currentMediaKey?: string;
+}
+
+const AutoEnableCaptions = React.memo(({ currentMediaKey }: AutoEnableCaptionsProps) => {
   const captionOptions = useCaptionOptions();
   const textTrack = useMediaState('textTrack');
+  const lastSelectedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     // If user has explicitly turned captions off previously, respect that preference
@@ -50,8 +52,8 @@ const AutoEnableCaptions = React.memo(() => {
 
     if (!captionOptions || captionOptions.length <= 1) return;
 
-    // If a subtitle track is already active (not 'off'), do nothing
-    if (textTrack) {
+    // Only skip selection if we have already auto-selected for this exact episode/media key
+    if (textTrack && lastSelectedKeyRef.current === currentMediaKey) {
       return;
     }
 
@@ -67,11 +69,14 @@ const AutoEnableCaptions = React.memo(() => {
     if (preferredOption && typeof preferredOption.select === 'function') {
       console.log(
         '[Captions Auto-Enable] Auto-selecting subtitle track:',
-        preferredOption.label
+        preferredOption.label,
+        'for media:',
+        currentMediaKey
       );
       preferredOption.select();
+      lastSelectedKeyRef.current = currentMediaKey || null;
     }
-  }, [captionOptions, textTrack]);
+  }, [captionOptions, textTrack, currentMediaKey]);
 
   return null;
 });
@@ -259,6 +264,7 @@ const VideoPlayerContent: React.FC = () => {
     setShowEpisodeList,
     onBack,
     seekOverlay,
+    isKeyboardModeRef,
   });
 
   const {
@@ -461,6 +467,17 @@ const VideoPlayerContent: React.FC = () => {
     }
   }, [onProviderChange]);
 
+  useEffect(() => {
+    // When stream/episode changes, immediately clear lingering text tracks from the previous video/episode
+    if (playerRef.current?.textTracks) {
+      try {
+        playerRef.current.textTracks.clear();
+      } catch (err) {
+        console.warn('[VideoPlayer] Error clearing old textTracks on stream change:', err);
+      }
+    }
+  }, [streamUrl, rawStreamUrl]);
+
   return (
     <div
       className="h-[100dvh] w-full bg-black"
@@ -527,7 +544,7 @@ const VideoPlayerContent: React.FC = () => {
           >
             {item?.subtitles?.map((sub: any, index: number) => (
               <Track
-                key={`item-sub-${itemId || mediaId || ''}-${sub.url}-${index}`}
+                key={`item-sub-${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}-${sub.url}-${index}`}
                 src={sub.url}
                 kind="subtitles"
                 label={sub.language}
@@ -537,7 +554,7 @@ const VideoPlayerContent: React.FC = () => {
             ))}
             {subtitles?.map((sub: any, index: number) => (
               <Track
-                key={`dynamic-sub-${itemId || mediaId || ''}-${sub.id}-${sub.src}-${index}`}
+                key={`dynamic-sub-${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}-${sub.id}-${sub.src}-${index}`}
                 src={sub.src}
                 kind="subtitles"
                 label={sub.label}
@@ -548,7 +565,7 @@ const VideoPlayerContent: React.FC = () => {
           </MediaProvider>
 
           {/* Auto-enable first / English caption track */}
-          <AutoEnableCaptions />
+          <AutoEnableCaptions currentMediaKey={`${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}`} />
 
           {/* Transparent Gesture Overlay to intercept touches and hold on Vidstack media provider */}
           <div

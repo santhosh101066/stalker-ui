@@ -40,6 +40,7 @@ interface UsePlayerKeyNavigationProps {
   setShowEpisodeList: (show: boolean) => void;
   onBack: () => void;
   seekOverlay: SeekOverlayData | null;
+  isKeyboardModeRef?: React.MutableRefObject<boolean>;
 }
 
 export function usePlayerKeyNavigation({
@@ -73,6 +74,7 @@ export function usePlayerKeyNavigation({
   setShowEpisodeList,
   onBack,
   seekOverlay,
+  isKeyboardModeRef,
 }: UsePlayerKeyNavigationProps) {
   const [showExitToast, setShowExitToast] = useState(false);
   const getVisibleFocusableElements = (): HTMLElement[] => {
@@ -131,6 +133,9 @@ export function usePlayerKeyNavigation({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || (!e.isTrusted && e.keyCode === 0)) return;
+      if (isKeyboardModeRef) {
+        isKeyboardModeRef.current = true;
+      }
       const wereControlsHidden = !navRef.current.isControlsVisible;
 
       e.stopPropagation();
@@ -241,8 +246,10 @@ export function usePlayerKeyNavigation({
                 focusedElement?.getAttribute('data-control') === 'seekbar' ||
                 seekOverlay !== null
               ) {
+                // When on the seekbar or during active seeking, Left/Right seeks the video
                 handleSkipButtonClick(-10, true);
               } else {
+                // Otherwise move focus between bottom action buttons (Play, Next, Audio/Subtitles, Cast, etc.)
                 if (currentIndex > 1) setFocusSync(currentIndex - 1);
               }
               break;
@@ -254,25 +261,31 @@ export function usePlayerKeyNavigation({
                 focusedElement?.getAttribute('data-control') === 'seekbar' ||
                 seekOverlay !== null
               ) {
+                // When on the seekbar or during active seeking, Left/Right seeks the video
                 handleSkipButtonClick(10, true);
               } else {
+                // Move focus to next action button
                 if (currentIndex < focusable.length - 1) setFocusSync(currentIndex + 1);
               }
               break;
             case 38:
               e.preventDefault();
-              if (isMenuOpen) setFocusSync(currentIndex > 0 ? currentIndex - 1 : 0);
-              else setFocusSync(0);
+              if (isMenuOpen) {
+                setFocusSync(currentIndex > 0 ? currentIndex - 1 : 0);
+              } else {
+                setFocusSync(0); // Pressing UP always navigates to the Seekbar (index 0)
+              }
               break;
             case 40:
               e.preventDefault();
               if (isMenuOpen) {
                 setFocusSync(currentIndex < focusable.length - 1 ? currentIndex + 1 : currentIndex);
               } else if (focusedElement?.getAttribute('data-control') === 'seekbar') {
+                // Pressing DOWN from seekbar moves down into action buttons (Play/Pause)
                 const playIdx = focusable.findIndex((el) => el.getAttribute('data-control') === 'play-pause');
                 setFocusSync(playIdx !== -1 ? playIdx : 1);
               } else {
-                setControlsVisible(false);
+                setControlsVisible(false); // Pressing DOWN from action buttons hides controls cleanly
               }
               break;
             case 13:
@@ -414,6 +427,7 @@ export function usePlayerKeyNavigation({
     setIsReportModalOpen,
     dismissStreamError,
     streamError,
+    seekOverlay,
   ]);
 
   return { getVisibleFocusableElements, showExitToast };

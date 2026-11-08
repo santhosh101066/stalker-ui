@@ -281,12 +281,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       return;
     }
 
+    let isCancelled = false;
     const fetchSubtitles = async () => {
       try {
         const b64url = btoa(rawStreamUrl!);
         const response = await fetch(`${BASE_URL}/media/info?url=${b64url}`);
-        if (!response.ok) return;
+        if (!response.ok || isCancelled) return;
         const data = await response.json();
+        if (isCancelled) return;
         if (data.subtitles && Array.isArray(data.subtitles)) {
           const mapped = data.subtitles.map((sub: any, idx: number) => {
             const hostPart = BASE_URL.replace('/api', '');
@@ -300,11 +302,17 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           setSubtitles(mapped);
         }
       } catch (err) {
-        console.error('Failed to fetch subtitles:', err);
+        if (!isCancelled) {
+          console.error('Failed to fetch subtitles:', err);
+        }
       }
     };
 
     fetchSubtitles();
+
+    return () => {
+      isCancelled = true;
+    };
   }, [streamUrl, rawStreamUrl, contentType]);
 
   // --- Controls & Cursor Visibility ---
@@ -533,59 +541,96 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     }
   }, [initialPlaybackState]);
 
+  // Robust matching helper to identify the current episode index in the season list
+  const findCurrentEpisodeIndex = useCallback(
+    (epList: any[], activeItem: any, targetItemId: any) => {
+      if (!epList || epList.length === 0 || !activeItem) return -1;
+
+      const targetId = targetItemId ? String(targetItemId).replace('ep_', '') : undefined;
+      const curId = activeItem.id ? String(activeItem.id).replace('ep_', '') : undefined;
+      const curCardId = activeItem._episodeCardId || activeItem.cw_episode_card_id
+        ? String(activeItem._episodeCardId || activeItem.cw_episode_card_id).replace('ep_', '')
+        : undefined;
+      const curPlaybackId = activeItem.playbackFileId ? String(activeItem.playbackFileId) : undefined;
+
+      return epList.findIndex((ep: any) => {
+        if (!ep) return false;
+        const epId = ep.id !== undefined && ep.id !== null ? String(ep.id).replace('ep_', '') : undefined;
+        const epCardId = ep._episodeCardId ? String(ep._episodeCardId).replace('ep_', '') : undefined;
+        const epPlaybackId = ep.playbackFileId ? String(ep.playbackFileId) : undefined;
+
+        // 1. Direct ID / Card ID / Playback ID matches
+        if (targetId && (epId === targetId || epCardId === targetId || epPlaybackId === targetId)) {
+          return true;
+        }
+        if (epId && (epId === curId || epId === curCardId || epId === curPlaybackId)) return true;
+        if (epCardId && (epCardId === curId || epCardId === curCardId || epCardId === curPlaybackId)) return true;
+        if (epPlaybackId && (epPlaybackId === curId || epPlaybackId === curCardId || epPlaybackId === curPlaybackId)) return true;
+
+        // 2. Series Episode Number matching (e.g. Episode 3 vs Episode 3)
+        if (
+          ep.series_number !== undefined &&
+          activeItem.series_number !== undefined &&
+          Number(ep.series_number) === Number(activeItem.series_number)
+        ) {
+          return true;
+        }
+
+        // 3. Match cmd if both exist
+        if (ep.cmd && activeItem.cmd && ep.cmd === activeItem.cmd) {
+          return true;
+        }
+
+        return false;
+      });
+    },
+    []
+  );
+
+  const resolveNextEpisode = useCallback(
+    (epList: any[], activeItem: any, targetItemId: any) => {
+      if (!epList || epList.length === 0 || !activeItem) return null;
+      const curIndex = findCurrentEpisodeIndex(epList, activeItem, targetItemId);
+      if (curIndex === -1) return null;
+
+      const getEpNum = (ep: any) => {
+        const numVal = ep.series_number ?? ep.episode_number;
+        return numVal !== undefined ? Number(numVal) : NaN;
+      };
+
+      let isDescending = false;
+      const firstEpNum = getEpNum(epList[0]);
+      const lastEpNum = getEpNum(epList[epList.length - 1]);
+      if (!isNaN(firstEpNum) && !isNaN(lastEpNum) && epList.length > 1) {
+        isDescending = firstEpNum > lastEpNum;
+      }
+
+      const curEpNum = getEpNum(epList[curIndex]);
+      if (!isNaN(curEpNum)) {
+        const nextEp = epList.find((ep: any) => getEpNum(ep) === curEpNum + 1);
+        if (nextEp) return nextEp;
+      }
+
+      const nextIndex = isDescending ? curIndex - 1 : curIndex + 1;
+      if (nextIndex >= 0 && nextIndex < epList.length) {
+        return epList[nextIndex];
+      }
+      return null;
+    },
+    [findCurrentEpisodeIndex]
+  );
+
   const completePlayback = useCallback(async () => {
-    if (!mediaId || contentType === 'tv' || hasCompletedPlayback.current)
-      return;
+    if (hasCompletedPlayback.current) return;
     hasCompletedPlayback.current = true;
+
     const player = playerRef.current;
     const dur = player?.duration || 0;
 
     // Resolve next episode
     let nextEp: any = null;
     if (contentType === 'series' && episodes && episodes.length > 0 && item) {
-      const activeCardId =
-        item._episodeCardId || item.cw_episode_card_id || item.id;
-      const activeCardIdStr =
-        activeCardId !== undefined && activeCardId !== null
-          ? String(activeCardId)
-          : '';
-      const curIndex = episodes.findIndex((ep: any) => {
-        if (ep.id === undefined || ep.id === null) return false;
-        const epIdStr = String(ep.id);
-        return (
-          epIdStr === activeCardIdStr ||
-          epIdStr === activeCardIdStr.replace('ep_', '') ||
-          activeCardIdStr === epIdStr.replace('ep_', '')
-        );
-      });
-
-      if (curIndex !== -1) {
-        const getEpNum = (ep: any) => {
-          const numVal = ep.series_number ?? ep.episode_number;
-          return numVal !== undefined ? Number(numVal) : NaN;
-        };
-
-        let isDescending = false;
-        const firstEpNum = getEpNum(episodes[0]);
-        const lastEpNum = getEpNum(episodes[episodes.length - 1]);
-        if (!isNaN(firstEpNum) && !isNaN(lastEpNum) && episodes.length > 1) {
-          isDescending = firstEpNum > lastEpNum;
-        }
-
-        const currentEpisodeObj = episodes[curIndex];
-        const curEpNum = getEpNum(currentEpisodeObj);
-
-        if (!isNaN(curEpNum)) {
-          nextEp = episodes.find((ep: any) => getEpNum(ep) === curEpNum + 1);
-        }
-
-        if (!nextEp) {
-          const nextIndex = isDescending ? curIndex - 1 : curIndex + 1;
-          if (nextIndex >= 0 && nextIndex < episodes.length) {
-            nextEp = episodes[nextIndex];
-          }
-        }
-      }
+      nextEp = resolveNextEpisode(episodes, item, itemId);
     }
 
     const completedMeta = {
@@ -596,7 +641,10 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     };
 
     // Mark current episode completed
-    await saveUserProgress(mediaId, dur, true, completedMeta).catch(() => {});
+    const currentProgressId = mediaId || itemId || item?.id;
+    if (currentProgressId) {
+      await saveUserProgress(String(currentProgressId), dur, true, completedMeta).catch(() => {});
+    }
 
     if (contentType === 'series' && itemId && itemId !== mediaId) {
       if (nextEp) {
@@ -644,6 +692,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     seasonId,
     categoryId,
     seriesItem,
+    resolveNextEpisode,
   ]);
 
   // Cleaned TimeUpdate: No UI Re-renders, only progress restore & completion logic
@@ -673,9 +722,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         });
     }
 
-    if (dur > 0 && contentType === 'series' && dur - time <= 300) {
+    // Show "Next Episode" button only in the final 45 seconds (and >= 90% progress)
+    // and only if there is actually a next episode available
+    const isNearEnd = dur > 0 && dur - time <= 45 && (time / dur) >= 0.90;
+    if (isNearEnd && contentType === 'series' && episodes && episodes.length > 0 && item) {
+      const hasNext = Boolean(resolveNextEpisode(episodes, item, itemId));
       setShowNextEpisodeButton((prev) => {
-        if (!prev) return true;
+        if (hasNext && !prev) return true;
+        if (!hasNext && prev) return false;
         return prev;
       });
     } else {
@@ -691,10 +745,10 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       saveProgressRef.current();
     }
 
-    if (dur > 0 && contentType !== 'tv' && time / dur >= 0.9) {
+    if (dur > 0 && contentType !== 'tv' && time / dur >= 0.95) {
       completePlayback();
     }
-  }, [contentType, initialPlaybackState, completePlayback, itemId, mediaId]);
+  }, [contentType, initialPlaybackState, completePlayback, itemId, mediaId, episodes, item, resolveNextEpisode]);
 
   const retryPlayback = useCallback(() => {
     setStreamError(null);
@@ -855,134 +909,56 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
     // Smart Auto-Play next episode
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const activeCardId = item._episodeCardId || item.id;
-      const activeCardIdStr =
-        activeCardId !== undefined && activeCardId !== null
-          ? String(activeCardId)
-          : '';
-      const curIndex = episodes.findIndex((ep: any) => {
-        if (ep.id === undefined || ep.id === null) return false;
-        const epIdStr = String(ep.id);
-        return (
-          epIdStr === activeCardIdStr ||
-          epIdStr === activeCardIdStr.replace('ep_', '') ||
-          activeCardIdStr === epIdStr.replace('ep_', '')
-        );
-      });
+      const nextEp = resolveNextEpisode(episodes, item, itemId);
+      if (nextEp) {
+        hasTriggeredNextEpisode.current = true;
+        toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
+        handleEpisodeSelect(nextEp);
+        return;
+      }
 
-      if (curIndex !== -1) {
-        const getEpNum = (ep: any) => {
-          const numVal = ep.series_number ?? ep.episode_number;
-          return numVal !== undefined ? Number(numVal) : NaN;
-        };
-
-        // Determine if the episode list is descending based on episode numbers
-        let isDescending = false;
-        const firstEpNum = getEpNum(episodes[0]);
-        const lastEpNum = getEpNum(episodes[episodes.length - 1]);
-        if (!isNaN(firstEpNum) && !isNaN(lastEpNum) && episodes.length > 1) {
-          isDescending = firstEpNum > lastEpNum;
-        }
-
-        const currentEpisodeObj = episodes[curIndex];
-        const curEpNum = getEpNum(currentEpisodeObj);
-
-        if (!isNaN(curEpNum)) {
-          // Look for next episode number N + 1
-          const nextEp = episodes.find(
-            (ep: any) => getEpNum(ep) === curEpNum + 1
-          );
-          if (nextEp) {
-            hasTriggeredNextEpisode.current = true;
-            toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-            handleEpisodeSelect(nextEp);
-            return;
-          }
-        }
-
-        // Fallback: Use index based on list direction (if descending, next is index-1)
-        const nextIndex = isDescending ? curIndex - 1 : curIndex + 1;
-        if (nextIndex >= 0 && nextIndex < episodes.length) {
-          const nextEp = episodes[nextIndex];
-          hasTriggeredNextEpisode.current = true;
-          toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          handleEpisodeSelect(nextEp);
-        } else if (nextIndex === episodes.length && onLoadMoreEpisodes) {
-          toast.info('Loading next episodes...');
-          setPendingNextIndex(nextIndex);
-          onLoadMoreEpisodes().catch((err) => {
-            console.error('Failed to load more episodes:', err);
-            setPendingNextIndex(null);
-          });
-        }
+      // Fallback: If at end of page and pagination loader available
+      const curIndex = findCurrentEpisodeIndex(episodes, item, itemId);
+      if (curIndex !== -1 && curIndex === episodes.length - 1 && onLoadMoreEpisodes) {
+        toast.info('Loading next episodes...');
+        setPendingNextIndex(curIndex + 1);
+        onLoadMoreEpisodes().catch((err) => {
+          console.error('Failed to load more episodes:', err);
+          setPendingNextIndex(null);
+        });
       }
     }
-  }, [episodes, item, handleEpisodeSelect, onLoadMoreEpisodes, completePlayback]);
+  }, [
+    episodes,
+    item,
+    itemId,
+    handleEpisodeSelect,
+    onLoadMoreEpisodes,
+    completePlayback,
+    resolveNextEpisode,
+    findCurrentEpisodeIndex,
+  ]);
 
   const playNextEpisode = useCallback(async () => {
     if (hasTriggeredNextEpisode.current) return;
     if (episodes && episodes.length > 0 && item && onEpisodeSelect) {
-      const activeCardId =
-        item._episodeCardId || item.cw_episode_card_id || item.id;
-      const activeCardIdStr =
-        activeCardId !== undefined && activeCardId !== null
-          ? String(activeCardId)
-          : '';
-      const curIndex = episodes.findIndex((ep: any) => {
-        if (ep.id === undefined || ep.id === null) return false;
-        const epIdStr = String(ep.id);
-        return (
-          epIdStr === activeCardIdStr ||
-          epIdStr === activeCardIdStr.replace('ep_', '') ||
-          activeCardIdStr === epIdStr.replace('ep_', '')
-        );
-      });
+      const nextEp = resolveNextEpisode(episodes, item, itemId);
+      if (nextEp) {
+        hasTriggeredNextEpisode.current = true;
+        await completePlayback();
+        toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
+        handleEpisodeSelect(nextEp);
+        return;
+      }
 
-      if (curIndex !== -1) {
-        const getEpNum = (ep: any) => {
-          const numVal = ep.series_number ?? ep.episode_number;
-          return numVal !== undefined ? Number(numVal) : NaN;
-        };
-
-        // Determine if the episode list is descending based on episode numbers
-        let isDescending = false;
-        const firstEpNum = getEpNum(episodes[0]);
-        const lastEpNum = getEpNum(episodes[episodes.length - 1]);
-        if (!isNaN(firstEpNum) && !isNaN(lastEpNum) && episodes.length > 1) {
-          isDescending = firstEpNum > lastEpNum;
-        }
-
-        const currentEpisodeObj = episodes[curIndex];
-        const curEpNum = getEpNum(currentEpisodeObj);
-
-        let nextEp = null;
-        if (!isNaN(curEpNum)) {
-          nextEp = episodes.find((ep: any) => getEpNum(ep) === curEpNum + 1);
-        }
-
-        if (nextEp) {
-          hasTriggeredNextEpisode.current = true;
-          await completePlayback();
-          toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          handleEpisodeSelect(nextEp);
-          return;
-        }
-
-        const nextIndex = isDescending ? curIndex - 1 : curIndex + 1;
-        if (nextIndex >= 0 && nextIndex < episodes.length) {
-          const nextEp = episodes[nextIndex];
-          hasTriggeredNextEpisode.current = true;
-          await completePlayback();
-          toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
-          handleEpisodeSelect(nextEp);
-        } else if (nextIndex === episodes.length && onLoadMoreEpisodes) {
-          toast.info('Loading next episodes...');
-          setPendingNextIndex(nextIndex);
-          onLoadMoreEpisodes().catch((err) => {
-            console.error('Failed to load more episodes:', err);
-            setPendingNextIndex(null);
-          });
-        }
+      const curIndex = findCurrentEpisodeIndex(episodes, item, itemId);
+      if (curIndex !== -1 && curIndex === episodes.length - 1 && onLoadMoreEpisodes) {
+        toast.info('Loading next episodes...');
+        setPendingNextIndex(curIndex + 1);
+        onLoadMoreEpisodes().catch((err) => {
+          console.error('Failed to load more episodes:', err);
+          setPendingNextIndex(null);
+        });
       }
     }
   }, [episodes, item, handleEpisodeSelect, onLoadMoreEpisodes, completePlayback]);

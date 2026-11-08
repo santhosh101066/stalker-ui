@@ -122,13 +122,21 @@ media-provider {
    REDESIGNED FOCUS SYSTEM FOR VIDEO PLAYER CONTROLS
    ========================================================================== */
 
-/* 1. Global Reset: Remove browser default solid rectangular outline inside player */
-media-player [data-focusable='true'].focused {
+/* 1. Global Reset: Remove browser default solid rectangular outline inside player and Tizen device box outlines */
+media-player [data-focusable='true'].focused,
+media-player [data-focusable='true']:focus,
+body.tizen-device media-player [data-focusable='true'].focused,
+body.tizen-device media-player [data-focusable='true']:focus {
   outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
 }
 
 /* 2. Control Buttons: Premium glowing circular/pill ring with micro-zoom */
 media-player
+  button[data-focusable='true'].focused:not([data-control='settings-item']),
+body.tizen-device
+  media-player
   button[data-focusable='true'].focused:not([data-control='settings-item']) {
   outline: none !important;
   box-shadow:
@@ -141,7 +149,10 @@ media-player
 }
 
 /* 3. Settings Dropdown Items: Left border accent & background highlight (no scaling) */
-media-player button[data-control='settings-item'].focused {
+media-player button[data-control='settings-item'].focused,
+body.tizen-device media-player button[data-control='settings-item'].focused {
+  outline: none !important;
+  box-shadow: none !important;
   background-color: rgba(255, 255, 255, 0.15) !important;
   border-left: 3px solid #3b82f6 !important;
   padding-left: 9px !important; /* Offset padding to prevent text from shifting */
@@ -150,20 +161,27 @@ media-player button[data-control='settings-item'].focused {
     border-color 0.2s ease !important;
 }
 
-/* 4. Seekbar Timeline: Remove global container glows */
-media-player [data-control='seekbar'].focused {
+/* 4. Seekbar Timeline: Remove global container glows and borders */
+media-player [data-control='seekbar'].focused,
+media-player [data-control='seekbar']:focus,
+body.tizen-device media-player [data-control='seekbar'].focused,
+body.tizen-device media-player [data-control='seekbar']:focus {
+  outline: none !important;
   box-shadow: none !important;
+  border: none !important;
   transform: none !important;
 }
 
 /* Highlight seekbar track progress bar when timeline is focused */
-media-player [data-control='seekbar'].focused .bg-blue-500.rounded-sm {
+media-player [data-control='seekbar'].focused .bg-blue-500.rounded-sm,
+body.tizen-device media-player [data-control='seekbar'].focused .bg-blue-500.rounded-sm {
   background-color: #60a5fa !important;
   filter: drop-shadow(0 0 4px rgba(96, 165, 250, 0.8));
 }
 
 /* Highlight & add circular glow shadow to seekbar thumb dot when focused */
-media-player [data-control='seekbar'].focused .bg-blue-500.rounded-full {
+media-player [data-control='seekbar'].focused .bg-blue-500.rounded-full,
+body.tizen-device media-player [data-control='seekbar'].focused .bg-blue-500.rounded-full {
   background-color: #60a5fa !important;
   box-shadow: 0 0 10px 4px rgba(96, 165, 250, 0.7) !important;
 }
