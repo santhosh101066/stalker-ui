@@ -6,7 +6,7 @@ interface MarkdownContentProps {
 
 function renderInline(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+  const regex = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -16,7 +16,24 @@ function renderInline(text: string): React.ReactNode[] {
       nodes.push(text.slice(lastIndex, match.index));
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (token.startsWith('[')) {
+      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+      if (linkMatch) {
+        nodes.push(
+          <a
+            key={key++}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-indigo-300 underline decoration-indigo-400/50 hover:text-indigo-200"
+          >
+            {linkMatch[1]}
+          </a>
+        );
+      } else {
+        nodes.push(token);
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
         <strong key={key++} className="font-semibold text-white">
           {token.slice(2, -2)}
@@ -130,6 +147,74 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         </ol>
       );
       continue;
+    }
+
+    // Markdown table (| col1 | col2 |)
+    if (/^\s*\|.+\|\s*$/.test(line)) {
+      const tableLines: string[] = [];
+      while (
+        i < lines.length &&
+        (/^\s*\|.+\|\s*$/.test(lines[i]) || !lines[i].trim())
+      ) {
+        if (lines[i].trim()) {
+          tableLines.push(lines[i].trim());
+        } else if (
+          i + 1 < lines.length &&
+          !/^\s*\|.+\|\s*$/.test(lines[i + 1])
+        ) {
+          break;
+        }
+        i++;
+      }
+
+      const parseRow = (row: string) =>
+        row
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+
+      const isSeparator = (row: string) =>
+        /^\|[\s:-]+(\|[\s:-]+)*\|?$/.test(row);
+
+      if (tableLines.length >= 2) {
+        const headers = parseRow(tableLines[0]);
+        const bodyRows = tableLines
+          .slice(1)
+          .filter((r) => !isSeparator(r))
+          .map(parseRow);
+
+        elements.push(
+          <div
+            key={key++}
+            className="my-2 overflow-x-auto rounded-xl border border-white/10 bg-white/[0.02]"
+          >
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-white/10 bg-white/[0.05] text-gray-200">
+                  {headers.map((h, idx) => (
+                    <th key={idx} className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
+                      {renderInline(h)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {bodyRows.map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-white/[0.03]">
+                    {headers.map((_, cIdx) => (
+                      <td key={cIdx} className="px-2.5 py-1.5 align-top text-gray-300">
+                        {renderInline(row[cIdx] || '')}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        continue;
+      }
     }
 
     // Empty line
