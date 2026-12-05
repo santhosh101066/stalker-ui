@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { EPG_List, MediaItem, ChannelGroup } from '@/types';
-import { api, type ApiResponse } from '@/services/api';
+import { api, BASE_URL, type ApiResponse } from '@/services/api';
 
 export const API_PATHS = {
   MOVIES: '/v2/movies',
@@ -329,6 +329,49 @@ export const clearServerCache = async (): Promise<{ success: boolean; message?: 
   return response.data;
 };
 
+export interface CatalogStatusResponse {
+  success: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  counts: {
+    movies: number;
+    series: number;
+    episodes: number;
+  };
+  backfill?: {
+    moviePage: number;
+    seriesPage: number;
+    movieDone: boolean;
+    seriesDone: boolean;
+  };
+  progress?: {
+    phase: 'movie' | 'series' | 'episodes' | null;
+    mode: 'incremental' | 'full' | null;
+    currentPage: number;
+    totalPages: number;
+    pagesSyncedThisRun: number;
+    newItemsThisRun: number;
+    percent: number;
+  };
+}
+
+export const getCatalogStatus = async (): Promise<CatalogStatusResponse> => {
+  const response = await api.get<CatalogStatusResponse>('/v2/catalog/status');
+  return response.data;
+};
+
+export const triggerCatalogSync = async (
+  mode: 'incremental' | 'full' = 'incremental'
+): Promise<{ success: boolean; started?: boolean; skipped?: boolean }> => {
+  const response = await api.post<{
+    success: boolean;
+    started?: boolean;
+    skipped?: boolean;
+  }>('/v2/catalog/sync', { mode });
+  return response.data;
+};
+
 export interface FeedbackPayload {
   type: 'feedback' | 'idea' | 'rating';
   rating?: number;
@@ -460,6 +503,18 @@ export const markAllNotificationsRead = async (): Promise<boolean> => {
   return Boolean(response.data.success);
 };
 
+export const dismissNotification = async (id: number): Promise<boolean> => {
+  const response = await api.delete<{ success: boolean }>(
+    `/notifications/${id}`
+  );
+  return Boolean(response.data.success);
+};
+
+export const clearAllNotifications = async (): Promise<boolean> => {
+  const response = await api.delete<{ success: boolean }>('/notifications');
+  return Boolean(response.data.success);
+};
+
 export const sendAdminNotification = async (data: {
   title: string;
   message: string;
@@ -470,6 +525,147 @@ export const sendAdminNotification = async (data: {
     success: boolean;
     notification?: NotificationItem;
   }>('/admin/notifications', data);
+  return response.data;
+};
+
+export interface AiChatTurnMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AiProposedAction {
+  id: string;
+  actionType:
+    | 'sync_catalog'
+    | 'send_notification'
+    | 'resolve_error_report'
+    | 'toggle_user_active';
+  label: string;
+  description: string;
+  method: 'POST' | 'PUT' | 'PATCH';
+  endpoint: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AiChatApiResponse {
+  success: boolean;
+  reply: string;
+  mediaCards: MediaItem[];
+  proposedActions: AiProposedAction[];
+  model: string;
+}
+
+export interface AiStreamStatusStep {
+  id: string;
+  label: string;
+  state: 'running' | 'done';
+}
+
+export const streamAiChatMessage = async (
+  messages: AiChatTurnMessage[],
+  callbacks: {
+    onStatus?: (step: AiStreamStatusStep) => void;
+    onToken?: (text: string) => void;
+    onMedia?: (items: MediaItem[]) => void;
+    onActions?: (items: AiProposedAction[]) => void;
+    onPreference?: (prefs: { preferredLanguage?: string }) => void;
+    onDone?: (model?: string) => void;
+    onError?: (message: string) => void;
+  }
+): Promise<void> => {
+  const token = localStorage.getItem('auth_token');
+  const response = await fetch(`${BASE_URL}/ai/chat/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ messages }),
+  });
+
+  if (!response.ok || !response.body) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || `AI stream failed (${response.status})`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const dispatchFrame = (frame: string) => {
+    const lines = frame.split('\n');
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventName === 'status') {
+      callbacks.onStatus?.(payload as unknown as AiStreamStatusStep);
+    } else if (eventName === 'token') {
+      callbacks.onToken?.(String(payload.text || ''));
+    } else if (eventName === 'media') {
+      callbacks.onMedia?.((payload.items as MediaItem[]) || []);
+    } else if (eventName === 'actions') {
+      callbacks.onActions?.((payload.items as AiProposedAction[]) || []);
+    } else if (eventName === 'preference') {
+      callbacks.onPreference?.(payload as { preferredLanguage?: string });
+    } else if (eventName === 'done') {
+      callbacks.onDone?.(payload.model ? String(payload.model) : undefined);
+    } else if (eventName === 'error') {
+      callbacks.onError?.(String(payload.message || 'AI streaming failed'));
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() || '';
+    for (const frame of frames) {
+      if (frame.trim()) dispatchFrame(frame);
+    }
+  }
+
+  if (buffer.trim()) {
+    dispatchFrame(buffer);
+  }
+};
+
+export const sendAiChatMessage = async (
+  messages: AiChatTurnMessage[]
+): Promise<AiChatApiResponse> => {
+  const response = await api.post<AiChatApiResponse>('/ai/chat', { messages });
+  return response.data;
+};
+
+export const executeAdminProposedAction = async (
+  action: AiProposedAction
+): Promise<unknown> => {
+  const normalizedUrl = action.endpoint.startsWith('/api/')
+    ? action.endpoint.slice(4)
+    : action.endpoint;
+  if (action.method === 'PUT') {
+    const response = await api.put(normalizedUrl, action.payload);
+    return response.data;
+  }
+  if (action.method === 'PATCH') {
+    const response = await api.patch(normalizedUrl, action.payload);
+    return response.data;
+  }
+  const response = await api.post(normalizedUrl, action.payload);
   return response.data;
 };
 

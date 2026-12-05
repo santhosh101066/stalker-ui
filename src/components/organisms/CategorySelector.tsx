@@ -35,9 +35,45 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
   };
 
   const key = `${providerKey}_${contentType}`;
+  const autoPinnedKeysRef = React.useRef<Set<string>>(new Set());
   const pinnedIds = useMemo(() => {
     return user?.preferences?.pinnedCategories?.[key] || [];
   }, [user, key]);
+
+  // Auto-pin matching categories on provider/contentType change using preferredLanguage or saved pinnedCategoryTitles
+  useEffect(() => {
+    if (!user || !categories || categories.length <= 1) return;
+    if (pinnedIds.length > 0) return;
+    if (autoPinnedKeysRef.current.has(key)) return;
+
+    const prefLang = (user.preferences?.preferredLanguage || '')
+      .trim()
+      .toLowerCase();
+    const savedTitles = (user.preferences?.pinnedCategoryTitles || []).map((t) =>
+      t.trim().toLowerCase()
+    );
+    if (!prefLang && savedTitles.length === 0) return;
+
+    const matchedIds = categories
+      .filter((c) => {
+        if (c.id === '*') return false;
+        const t = c.title.toLowerCase();
+        if (prefLang && t.includes(prefLang)) return true;
+        return savedTitles.some((st) => st && (t === st || t.includes(st)));
+      })
+      .map((c) => c.id);
+
+    autoPinnedKeysRef.current.add(key);
+    if (matchedIds.length > 0) {
+      const currentPinnedRecord = user.preferences?.pinnedCategories || {};
+      updatePreferences({
+        pinnedCategories: {
+          ...currentPinnedRecord,
+          [key]: matchedIds,
+        },
+      });
+    }
+  }, [key, categories, pinnedIds.length, user, updatePreferences]);
 
   // Parse and sort categories based on recency + alphabetical order
   const sortedCategories = useMemo(() => {
@@ -190,11 +226,21 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     }
 
     const currentPinnedRecord = user?.preferences?.pinnedCategories || {};
+    const matchedTitles = categories
+      .filter((c) => newPinned.includes(c.id))
+      .map((c) => c.title);
+    const mergedTitles = Array.from(
+      new Set([
+        ...(user?.preferences?.pinnedCategoryTitles || []),
+        ...matchedTitles,
+      ])
+    ).slice(-40);
     await updatePreferences({
       pinnedCategories: {
         ...currentPinnedRecord,
         [key]: newPinned,
       },
+      pinnedCategoryTitles: mergedTitles,
     });
   };
 
@@ -233,6 +279,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
   };
 
   const handleClearAllPins = async () => {
+    autoPinnedKeysRef.current.add(key);
     const currentPinnedRecord = user?.preferences?.pinnedCategories || {};
     await updatePreferences({
       pinnedCategories: {
@@ -326,7 +373,37 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                   outside.
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-1.5 rounded-lg border border-gray-800 bg-gray-950/60 px-2.5 py-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Language
+                  </span>
+                  <select
+                    value={user?.preferences?.preferredLanguage || ''}
+                    onChange={(e) => {
+                      const lang = e.target.value;
+                      autoPinnedKeysRef.current.delete(key);
+                      updatePreferences({ preferredLanguage: lang });
+                    }}
+                    className="bg-transparent text-xs font-semibold text-blue-300 focus:outline-none"
+                    aria-label="Preferred language"
+                  >
+                    <option value="" className="bg-gray-900 text-gray-300">
+                      Any
+                    </option>
+                    {['Tamil', 'Hindi', 'Telugu', 'Malayalam', 'Kannada', 'English'].map(
+                      (lang) => (
+                        <option
+                          key={lang}
+                          value={lang}
+                          className="bg-gray-900 text-white"
+                        >
+                          {lang}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
                 {pinnedIds.length > 0 && (
                   <button
                     onClick={handleClearAllPins}

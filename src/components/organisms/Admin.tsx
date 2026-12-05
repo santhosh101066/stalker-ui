@@ -22,6 +22,7 @@ import {
   Check,
   Bell,
   Send,
+  Database,
 } from 'lucide-react';
 import {
   getCarouselSlides,
@@ -29,6 +30,9 @@ import {
   type CarouselSlide,
   uploadFile,
   sendAdminNotification,
+  getCatalogStatus,
+  triggerCatalogSync,
+  type CatalogStatusResponse,
   type NotificationType,
 } from '@/services/services';
 import { api } from '@/services/api';
@@ -123,6 +127,30 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastType, setBroadcastType] = useState<NotificationType>('info');
   const [broadcastSending, setBroadcastSending] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState<CatalogStatusResponse | null>(null);
+  const [catalogSyncTriggering, setCatalogSyncTriggering] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadStatus = async () => {
+      try {
+        const res = await getCatalogStatus();
+        if (active) setCatalogStatus(res);
+      } catch {
+        // Ignore transient status fetch errors
+      }
+    };
+    loadStatus();
+    const interval = setInterval(() => {
+      if (catalogStatus?.isSyncing) {
+        loadStatus();
+      }
+    }, 2000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [catalogStatus?.isSyncing]);
 
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -1150,6 +1178,149 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                           {btn.label}
                         </button>
                       ))}
+                    </div>
+                  </section>
+
+                  {/* Catalog Cache & Sync */}
+                  <section className="rounded-3xl border border-gray-800 bg-gray-900/30 p-6 backdrop-blur-md">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Database className="text-indigo-400" size={20} />
+                        <h3 className="text-lg font-bold text-white">
+                          Catalog Cache & Sync
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await getCatalogStatus();
+                            setCatalogStatus(res);
+                          } catch {
+                            toast.error('Failed to refresh catalog status');
+                          }
+                        }}
+                        className="flex items-center gap-1.5 rounded-xl border border-gray-700 bg-gray-800/70 px-3 py-1.5 text-xs font-semibold text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"
+                      >
+                        <RefreshCw size={12} />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+
+                    <div className="mb-4 grid grid-cols-3 gap-3">
+                      <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                          Movies Cached
+                        </p>
+                        <p className="mt-1 text-lg font-black text-white">
+                          {catalogStatus?.counts?.movies ?? 0}
+                        </p>
+                        <p className="text-[10px] text-gray-500">
+                          {catalogStatus?.backfill?.movieDone
+                            ? 'Backfill complete'
+                            : `Page ${catalogStatus?.backfill?.moviePage ?? 1}`}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                          Series Cached
+                        </p>
+                        <p className="mt-1 text-lg font-black text-white">
+                          {catalogStatus?.counts?.series ?? 0}
+                        </p>
+                        <p className="text-[10px] text-gray-500">
+                          {catalogStatus?.backfill?.seriesDone
+                            ? 'Backfill complete'
+                            : `Page ${catalogStatus?.backfill?.seriesPage ?? 1}`}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                          Episodes Cached
+                        </p>
+                        <p className="mt-1 text-lg font-black text-white">
+                          {catalogStatus?.counts?.episodes ?? 0}
+                        </p>
+                        <p className="text-[10px] text-gray-500">
+                          {catalogStatus?.lastSyncedAt
+                            ? `Synced ${new Date(catalogStatus.lastSyncedAt).toLocaleTimeString()}`
+                            : 'Not synced yet'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {catalogStatus?.isSyncing && (
+                      <div className="mb-4 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-3.5">
+                        <div className="mb-1.5 flex items-center justify-between text-xs">
+                          <span className="flex items-center gap-1.5 font-semibold text-indigo-200">
+                            <Loader2 size={13} className="animate-spin" />
+                            <span>
+                              Syncing {catalogStatus.progress?.phase || 'catalog'} · Page{' '}
+                              {catalogStatus.progress?.currentPage || 1}
+                              {catalogStatus.progress?.totalPages
+                                ? ` / ${catalogStatus.progress.totalPages}`
+                                : ''}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[11px] font-bold text-indigo-300">
+                            {catalogStatus.progress?.percent ?? 0}% (+
+                            {catalogStatus.progress?.newItemsThisRun ?? 0} items)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-gray-900">
+                          <div
+                            className="h-full rounded-full bg-indigo-500 transition-all duration-300"
+                            style={{
+                              width: `${Math.max(4, catalogStatus.progress?.percent ?? 0)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap justify-end gap-2.5">
+                      <button
+                        type="button"
+                        disabled={catalogSyncTriggering || catalogStatus?.isSyncing}
+                        onClick={async () => {
+                          setCatalogSyncTriggering(true);
+                          try {
+                            await triggerCatalogSync('incremental');
+                            const res = await getCatalogStatus();
+                            setCatalogStatus(res);
+                            toast.success('Incremental + backfill batch completed');
+                          } catch {
+                            toast.error('Failed to trigger catalog sync');
+                          } finally {
+                            setCatalogSyncTriggering(false);
+                          }
+                        }}
+                        className="flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-4 py-2 text-xs font-bold text-indigo-200 transition-colors hover:bg-indigo-600/35 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <RefreshCw size={13} />
+                        <span>Sync Batch (Next Pages)</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={catalogSyncTriggering || catalogStatus?.isSyncing}
+                        onClick={async () => {
+                          setCatalogSyncTriggering(true);
+                          try {
+                            await triggerCatalogSync('full');
+                            const res = await getCatalogStatus();
+                            setCatalogStatus(res);
+                            toast.info('Full catalog cache sync started');
+                          } catch {
+                            toast.error('Failed to start full catalog sync');
+                          } finally {
+                            setCatalogSyncTriggering(false);
+                          }
+                        }}
+                        className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Database size={13} />
+                        <span>Full Sync All Pages</span>
+                      </button>
                     </div>
                   </section>
 

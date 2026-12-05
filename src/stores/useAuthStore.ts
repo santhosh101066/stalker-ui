@@ -17,6 +17,8 @@ export interface User {
     lastSelectedCategoryTitle?: Record<string, string>;
     recentCategories?: Record<string, string[]>;
     pinnedCategories?: Record<string, string[]>;
+    pinnedCategoryTitles?: string[];
+    preferredLanguage?: string;
     groups?: string[];
   };
 }

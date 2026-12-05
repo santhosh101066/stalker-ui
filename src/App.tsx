@@ -12,6 +12,7 @@ import VideoPlayer from '@/components/organisms/VideoPlayer';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import MainContentGrid from '@/components/organisms/MainContentGrid';
 import DetailModal from '@/components/organisms/DetailModal';
+import { AiChatDrawer } from '@/components/organisms/AiChatDrawer';
 import { ReloadPrompt } from '@/components/organisms/ReloadPrompt';
 
 const Home = React.lazy(() => import('@/components/pages/Home'));
@@ -128,6 +129,24 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     }, [setCwRefreshKey]),
     streamUrl,
     setStreamUrl
+  );
+
+  const handleAiSelectMedia = useCallback(
+    (item: MediaItem) => {
+      if (Number(item.is_series) === 1) {
+        if (contentType !== 'series') {
+          handleContentTypeChange('series');
+          setTimeout(() => {
+            handleItemClick(item);
+          }, 80);
+        } else {
+          handleItemClick(item);
+        }
+      } else {
+        setDetailItem(item);
+      }
+    },
+    [contentType, handleContentTypeChange, handleItemClick]
   );
 
   const onClearWatched = useCallback(
@@ -585,6 +604,9 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
             Resolving stream URL...
           </p>
         </div>
+      )}
+      {!streamUrl && !isTizen && (
+        <AiChatDrawer onSelectMedia={handleAiSelectMedia} />
       )}
     </>
   );

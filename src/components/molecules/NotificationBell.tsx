@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Tv,
   Flag,
+  X,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
@@ -15,6 +17,8 @@ import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  dismissNotification,
+  clearAllNotifications,
   type NotificationItem,
   type NotificationType,
 } from '@/services/services';
@@ -207,6 +211,39 @@ export const NotificationBell: React.FC = () => {
     }
   };
 
+  const handleDismiss = async (
+    item: NotificationItem,
+    e: React.MouseEvent
+  ) => {
+    e.stopPropagation();
+    const prevItems = items;
+    const prevUnread = unreadCount;
+    setItems((prev) => prev.filter((entry) => entry.id !== item.id));
+    if (!item.isRead) {
+      setUnreadCount((count) => Math.max(0, count - 1));
+    }
+    try {
+      await dismissNotification(item.id);
+    } catch {
+      setItems(prevItems);
+      setUnreadCount(prevUnread);
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (items.length === 0) return;
+    const prevItems = items;
+    const prevUnread = unreadCount;
+    setItems([]);
+    setUnreadCount(0);
+    try {
+      await clearAllNotifications();
+    } catch {
+      setItems(prevItems);
+      setUnreadCount(prevUnread);
+    }
+  };
+
   if (!user) return null;
 
   return (
@@ -241,16 +278,29 @@ export const NotificationBell: React.FC = () => {
                 </span>
               )}
             </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-400 transition-colors hover:bg-blue-500/10 hover:text-blue-300"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                <span>Mark all read</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-400 transition-colors hover:bg-blue-500/10 hover:text-blue-300"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  <span>Mark read</span>
+                </button>
+              )}
+              {items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                  title="Clear all notifications"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Clear all</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
@@ -267,11 +317,18 @@ export const NotificationBell: React.FC = () => {
                 const badge = getTypeBadge(item.type);
                 const Icon = badge.icon;
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleMarkRead(item)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-white/5 ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleMarkRead(item);
+                      }
+                    }}
+                    className={`group flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-white/5 ${
                       !item.isRead ? 'bg-blue-500/[0.06]' : ''
                     }`}
                   >
@@ -297,10 +354,21 @@ export const NotificationBell: React.FC = () => {
                         {item.message}
                       </p>
                     </div>
-                    {!item.isRead && (
-                      <span className="mt-2 h-2 w-2 flex-shrink-0 rounded-full bg-blue-400" />
-                    )}
-                  </button>
+                    <div className="flex flex-shrink-0 items-center gap-1.5 pt-0.5">
+                      {!item.isRead && (
+                        <span className="h-2 w-2 rounded-full bg-blue-400" />
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => handleDismiss(item, e)}
+                        className="rounded-md p-1 text-gray-500 opacity-70 transition-colors hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                        aria-label="Dismiss notification"
+                        title="Dismiss"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 );
               })
             )}
