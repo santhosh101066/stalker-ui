@@ -1180,20 +1180,30 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
     if (contentType === 'series' && itemId && itemId !== mediaId) {
       if (nextEp) {
+        const cleanSeriesTitle = String(
+          seriesItem?.name || seriesItem?.title || ''
+        )
+          .replace(/(?:\s*[-–—:]\s*(?:S\d+\s*)?(?:E|Ep|Episode)\s*\d+)+\s*$/i, '')
+          .trim();
+        const canonicalSeriesId = mediaId || (seriesItem as any)?.id || null;
         const nextProgressData = {
-          id: itemId,
+          id: nextEp.id,
           playbackFileId: nextEp.id,
-          mediaId: nextEp.id,
-          itemId,
+          mediaId: canonicalSeriesId || nextEp.id,
+          movieId: canonicalSeriesId || nextEp.id,
+          series_id: canonicalSeriesId,
+          itemId: nextEp.id,
+          episodeId: nextEp._episodeCardId || nextEp.id,
+          episodeCardId: nextEp._episodeCardId || nextEp.id,
           seasonId,
           categoryId,
           type: contentType,
-          title: seriesItem?.name || seriesItem?.title || '',
+          title: cleanSeriesTitle,
           currentTime: 0,
           duration: 0,
           progressPercent: 0,
           timestamp: Date.now(),
-          name: seriesItem?.name || seriesItem?.title || '',
+          name: cleanSeriesTitle,
           episodeTitle: nextEp.name || nextEp.title || '',
           screenshot_uri:
             seriesItem?.screenshot_uri || nextEp.screenshot_uri || '',
@@ -1201,9 +1211,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
           cmd: nextEp.cmd || '',
           series_number: nextEp.series_number,
         };
-        await saveUserProgress(itemId, 0, false, nextProgressData).catch(
-          () => {}
-        );
         await saveUserProgress(nextEp.id, 0, false, nextProgressData).catch(
           () => {}
         );
@@ -1243,35 +1250,47 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
     const targetKeyId =
       itemId && itemId !== resolvedMediaId ? itemId : resolvedMediaId;
+    const rawBaseTitle =
+      seriesItem?.name ||
+      seriesItem?.title ||
+      item?.name ||
+      item?.title ||
+      '';
+    const cleanBaseTitle = String(rawBaseTitle)
+      .replace(/(?:\s*[-–—:]\s*(?:S\d+\s*)?(?:E|Ep|Episode)\s*\d+)+\s*$/i, '')
+      .trim();
+    const isSeriesEntry = Boolean(
+      seriesItem ||
+        contentType === 'series' ||
+        item?.is_series == 1 ||
+        item?.is_episode == 1 ||
+        item?.series_id
+    );
+    const canonicalSeriesId = isSeriesEntry
+      ? String(item?.series_id || seriesItem?.id || resolvedMediaId || '') || undefined
+      : undefined;
     const progressData = {
       id: targetKeyId,
       playbackFileId: itemId || resolvedMediaId,
       mediaId: resolvedMediaId,
+      movieId: canonicalSeriesId || resolvedMediaId,
+      series_id: canonicalSeriesId,
       itemId,
+      episodeId: item?._episodeCardId || item?.id || itemId || null,
       seasonId,
       categoryId,
-      type: contentType,
-      title:
-        seriesItem?.name ||
-        seriesItem?.title ||
-        item?.name ||
-        item?.title ||
-        '',
+      type: isSeriesEntry ? 'series' : contentType,
+      title: cleanBaseTitle,
       currentTime: videoEl.currentTime,
       duration: videoEl.duration,
       progressPercent: Math.round(
         (videoEl.currentTime / videoEl.duration) * 100
       ),
       timestamp: Date.now(),
-      name:
-        seriesItem?.name ||
-        seriesItem?.title ||
-        item?.name ||
-        item?.title ||
-        '',
+      name: cleanBaseTitle,
       episodeTitle: item?.name || item?.title || '',
       screenshot_uri: seriesItem?.screenshot_uri || item?.screenshot_uri || '',
-      is_series: seriesItem ? 1 : 0,
+      is_series: isSeriesEntry ? 1 : 0,
       cmd: item?.cmd || rawStreamUrl || '',
       series_number: item?.series_number,
       episodeCardId: item?._episodeCardId || item?.id || itemId || null,

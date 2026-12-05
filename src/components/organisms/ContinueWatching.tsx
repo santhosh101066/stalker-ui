@@ -152,11 +152,11 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               : undefined;
             if (seriesId && addedSeriesIds.has(seriesId.toString())) continue;
 
-            // Also deduplicate series episodes saved under different IDs (e.g. "The Court" vs "The Court - E1")
-            const baseTitleKey = (entry.title || entry.name || '')
-              .replace(/\s*[-–—:]\s*(S\d+\s*)?(E|Ep|Episode)\s*\d+.*$/i, '')
-              .trim()
-              .toLowerCase();
+            // Clean any legacy "– E1" / "– S1 E1" suffixes so titles never compound
+            const cleanTitle = (entry.title || entry.name || '')
+              .replace(/(?:\s*[-–—:]\s*(?:S\d+\s*)?(?:E|Ep|Episode)\s*\d+)+\s*$/i, '')
+              .trim();
+            const baseTitleKey = cleanTitle.toLowerCase();
             if (isSeries && baseTitleKey && addedSeriesIds.has(`title:${baseTitleKey}`)) {
               continue;
             }
@@ -186,12 +186,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               series_id: isSeries ? seriesId : undefined,
               season_id: isSeries ? entry.seasonId || undefined : undefined,
 
-              title: isSeries
-                ? `${entry.title}${sePrefix ? ` – ${sePrefix}` : ''}`
-                : entry.title,
-              name: isSeries
-                ? `${entry.name || entry.title}${sePrefix ? ` – ${sePrefix}` : ''}`
-                : entry.name || entry.title,
+              title: cleanTitle,
+              name: cleanTitle,
 
               screenshot_uri: entry.screenshot_uri,
 
