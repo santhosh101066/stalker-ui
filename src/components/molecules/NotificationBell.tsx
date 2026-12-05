@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Bell,
   CheckCheck,
@@ -73,6 +74,7 @@ const getTypeBadge = (type: NotificationType) => {
 
 export const NotificationBell: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -175,6 +177,17 @@ export const NotificationBell: React.FC = () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
+
+  const handleNotificationClick = async (item: NotificationItem) => {
+    await handleMarkRead(item);
+    setOpen(false);
+    if (item.type === 'report' && user?.role === 'admin') {
+      navigate('/admin');
+    } else if (item.type === 'new_content') {
+      window.dispatchEvent(new CustomEvent('app-catalog-refresh'));
+      navigate('/');
+    }
+  };
 
   const handleMarkRead = async (item: NotificationItem) => {
     if (item.isRead) return;
@@ -321,11 +334,11 @@ export const NotificationBell: React.FC = () => {
                     key={item.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => handleMarkRead(item)}
+                    onClick={() => handleNotificationClick(item)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        handleMarkRead(item);
+                        handleNotificationClick(item);
                       }
                     }}
                     className={`group flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-white/5 ${

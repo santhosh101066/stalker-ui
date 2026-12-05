@@ -315,51 +315,170 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     async (slide: CarouselSlide) => {
       if (slide.actionType === 'none') return;
       try {
-        let resolvedItem: MediaItem;
-        if (slide.mediaType === 'movie') {
-          const res = await getMedia({ movieId: slide.mediaId, category: '*' });
-          if (res.data && res.data.length > 0) {
-            resolvedItem = {
-              ...res.data[0],
-              is_playable_movie: true,
-            };
-          } else {
-            throw new Error('Movie not found');
-          }
-        } else if (slide.mediaType === 'series') {
-          const res = await getSeries({
-            movieId: slide.mediaId,
-            category: '*',
-          });
-          if (res.data && res.data.length > 0) {
-            resolvedItem = {
-              ...res.data[0],
-              is_series: 1,
-            };
-          } else {
-            throw new Error('Series not found');
-          }
-        } else {
-          // TV Channel
+        if (slide.mediaType === 'tv') {
           const res = await getChannels();
           const channel = res.data.find(
             (c) => String(c.id) === String(slide.mediaId)
           );
-          if (channel) {
-            resolvedItem = channel;
+          if (!channel) throw new Error('Channel not found');
+          if (slide.actionType === 'play') {
+            await startPlayback(channel);
           } else {
-            throw new Error('Channel not found');
+            await handleItemClick(channel);
+          }
+          return;
+        }
+
+        // Fast-path when slide carries embedded mediaItem from backend
+        if (slide.mediaItem) {
+          const item = slide.mediaItem;
+          const isSeriesItem = Number(item.is_series) === 1;
+
+          if (item.is_continue_watching && slide.actionType === 'play') {
+            await handleItemClick(item);
+            return;
+          }
+
+          if (slide.actionType === 'details') {
+            if (isSeriesItem) {
+              await handleItemClick({ ...item, is_continue_watching: false });
+            } else {
+              setDetailItem({ ...item, is_playable_movie: true });
+            }
+            return;
+          }
+
+          // Play Now
+          if (!isSeriesItem) {
+            await startPlayback({ ...item, is_playable_movie: true });
+            return;
           }
         }
 
+        const seriesStub: MediaItem = {
+          ...(slide.mediaItem || {}),
+          id: String(slide.mediaId || slide.mediaItem?.id || ''),
+          title: slide.title || slide.mediaItem?.title || '',
+          name: slide.title || slide.mediaItem?.name || '',
+          screenshot_uri:
+            slide.mediaItem?.screenshot_uri ||
+            slide.mobileImageUrl ||
+            slide.imageUrl,
+          is_series: 1,
+        };
+
+        if (slide.mediaType === 'series' || Number(slide.mediaItem?.is_series) === 1) {
+          if (slide.actionType === 'details') {
+            await handleItemClick(seriesStub);
+            return;
+          }
+          // Try series endpoint first, then movies endpoint (for series stored in Movies)
+          let seasonsRes = await getSeries({
+            movieId: seriesStub.id,
+            category: '*',
+          }).catch(() => ({ data: [] as MediaItem[] }));
+          if (!seasonsRes.data?.length) {
+            seasonsRes = await getMedia({
+              movieId: seriesStub.id,
+              category: '*',
+            }).catch(() => ({ data: [] as MediaItem[] }));
+          }
+          const firstRow = seasonsRes.data?.[0];
+          if (!firstRow) {
+            await handleItemClick(seriesStub);
+            return;
+          }
+          if (firstRow.is_episode || firstRow.series_number !== undefined) {
+            await startPlayback({
+              ...firstRow,
+              series_id: seriesStub.id,
+              is_series: 1,
+              is_episode: 1,
+            });
+            return;
+          }
+          let epRes = await getSeries({
+            movieId: seriesStub.id,
+            seasonId: firstRow.id,
+            category: '*',
+          }).catch(() => ({ data: [] as MediaItem[] }));
+          if (!epRes.data?.length) {
+            epRes = await getMedia({
+              movieId: seriesStub.id,
+              seasonId: firstRow.id,
+              category: '*',
+            }).catch(() => ({ data: [] as MediaItem[] }));
+          }
+          const firstEp = epRes.data?.[0];
+          if (firstEp) {
+            await startPlayback({
+              ...firstEp,
+              series_id: seriesStub.id,
+              season_id: String(firstRow.id),
+              is_series: 1,
+              is_episode: 1,
+            });
+          } else {
+            await handleItemClick(seriesStub);
+          }
+          return;
+        }
+
+        // Movie fallback lookup (also handles series stored in Movies/vod)
+        const res = await getMedia({ movieId: slide.mediaId, category: '*' });
+        const first = res.data?.[0];
+        if (!first) throw new Error('Movie not found');
+
+        if (
+          first.is_season ||
+          first.is_episode ||
+          first.series_number !== undefined
+        ) {
+          if (slide.actionType === 'details') {
+            await handleItemClick({ ...seriesStub, is_series: 1 });
+            return;
+          }
+          if (first.is_episode || first.series_number !== undefined) {
+            await startPlayback({
+              ...first,
+              series_id: seriesStub.id,
+              is_series: 1,
+              is_episode: 1,
+            });
+            return;
+          }
+          const epRes = await getMedia({
+            movieId: seriesStub.id,
+            seasonId: first.id,
+            category: '*',
+          }).catch(() => ({ data: [] as MediaItem[] }));
+          const firstEp = epRes.data?.[0];
+          if (firstEp) {
+            await startPlayback({
+              ...firstEp,
+              series_id: seriesStub.id,
+              season_id: String(first.id),
+              is_series: 1,
+              is_episode: 1,
+            });
+          } else {
+            await handleItemClick({ ...seriesStub, is_series: 1 });
+          }
+          return;
+        }
+
+        const resolvedMovie: MediaItem = {
+          ...first,
+          is_playable_movie: true,
+        };
         if (slide.actionType === 'play') {
-          await startPlayback(resolvedItem);
-        } else if (slide.actionType === 'details') {
-          await handleItemClick(resolvedItem);
+          await startPlayback(resolvedMovie);
+        } else {
+          setDetailItem(resolvedMovie);
         }
       } catch (err) {
-        console.error('Failed to execute carousel action:', err);
-        toast.error('Failed to load media.');
+        console.error('Carousel action error:', err);
+        toast.error('Could not open item.');
       }
     },
     [startPlayback, handleItemClick]

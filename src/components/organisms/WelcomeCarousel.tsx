@@ -93,29 +93,64 @@ export const WelcomeCarousel: React.FC<WelcomeCarouselProps> = ({
           >
             {/* Slide Backdrop */}
             <div className="absolute inset-0">
-              <picture>
-                {slide.mobileImageUrl && (
-                  <source
-                    srcSet={getFullUrl(slide.mobileImageUrl)}
-                    media="(max-width: 640px)"
-                  />
-                )}
-                {slide.tabletImageUrl && (
-                  <source
-                    srcSet={getFullUrl(slide.tabletImageUrl)}
-                    media="(max-width: 1024px)"
-                  />
-                )}
-                <img
-                  src={getFullUrl(
-                    slide.imageUrl ||
-                      slide.tabletImageUrl ||
-                      slide.mobileImageUrl
-                  )}
-                  alt={slide.title || 'Carousel slide image'}
-                  className="h-full w-full object-cover object-center"
-                />
-              </picture>
+              {(() => {
+                const desktopSrc = getFullUrl(
+                  slide.imageUrl || slide.tabletImageUrl || slide.mobileImageUrl
+                );
+                const portraitSrc = getFullUrl(slide.mobileImageUrl);
+                const isPortraitFallback =
+                  Boolean(portraitSrc) && desktopSrc === portraitSrc;
+
+                if (isPortraitFallback) {
+                  return (
+                    <>
+                      <img
+                        src={desktopSrc}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-full w-full scale-110 object-cover object-center opacity-40 blur-2xl"
+                      />
+                      <div className="absolute inset-y-4 right-8 hidden aspect-[2/3] overflow-hidden rounded-2xl border border-white/15 shadow-2xl sm:block md:right-14">
+                        <img
+                          src={desktopSrc}
+                          alt={slide.title || 'Carousel slide image'}
+                          className="h-full w-full object-cover object-center"
+                        />
+                      </div>
+                    </>
+                  );
+                }
+
+                return (
+                  <picture>
+                    {slide.mobileImageUrl && (
+                      <source
+                        srcSet={portraitSrc}
+                        media="(max-width: 640px)"
+                      />
+                    )}
+                    {slide.tabletImageUrl && (
+                      <source
+                        srcSet={getFullUrl(slide.tabletImageUrl)}
+                        media="(max-width: 1024px)"
+                      />
+                    )}
+                    <img
+                      src={desktopSrc}
+                      alt={slide.title || 'Carousel slide image'}
+                      className="h-full w-full object-cover object-center"
+                    />
+                  </picture>
+                );
+              })()}
+              {(slide.title ||
+                slide.description ||
+                slide.actionType !== 'none') && (
+                <>
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/15 to-transparent" />
+                </>
+              )}
             </div>
           </div>
         );
@@ -126,15 +161,23 @@ export const WelcomeCarousel: React.FC<WelcomeCarouselProps> = ({
         currentSlide.description ||
         currentSlide.actionType !== 'none') && (
         <div className="absolute bottom-0 left-0 right-0 z-10 flex max-w-2xl flex-col justify-end p-6 text-left sm:p-10 md:p-12">
-          {currentSlide.mediaType && (
+          {(currentSlide.badge || currentSlide.mediaType) && (
             <span
-              className="mb-2 inline-block self-start rounded-full border border-blue-500/40 bg-blue-600/80 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-blue-100 shadow-md backdrop-blur-sm"
+              className={`mb-2 inline-block self-start rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-widest shadow-md backdrop-blur-sm ${
+                currentSlide.badge === 'Continue Watching'
+                  ? 'border-emerald-400/40 bg-emerald-600/80 text-emerald-50'
+                  : currentSlide.badge === 'AI Spotlight'
+                    ? 'border-indigo-400/40 bg-indigo-600/80 text-indigo-50'
+                    : 'border-blue-500/40 bg-blue-600/80 text-blue-100'
+              }`}
               style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.8)' }}
             >
-              Featured{' '}
-              {currentSlide.mediaType === 'tv'
-                ? 'TV Channel'
-                : currentSlide.mediaType}
+              {currentSlide.badge ||
+                `Featured ${
+                  currentSlide.mediaType === 'tv'
+                    ? 'TV Channel'
+                    : currentSlide.mediaType
+                }`}
             </span>
           )}
           {currentSlide.title && (
@@ -163,30 +206,58 @@ export const WelcomeCarousel: React.FC<WelcomeCarouselProps> = ({
           {/* Buttons / Controls */}
           <div className="mt-4 flex items-center gap-4 sm:mt-6">
             {currentSlide.actionType !== 'none' && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAction(currentSlide);
-                }}
-                tabIndex={-1}
-                className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-all duration-300 ${
-                  isFocused
-                    ? 'scale-105 bg-blue-600 shadow-blue-500/20 ring-2 ring-white'
-                    : 'bg-blue-600/90 shadow-blue-600/10 hover:bg-blue-600'
-                }`}
-              >
-                {currentSlide.actionType === 'play' ? (
-                  <>
-                    <Play size={14} fill="currentColor" />
-                    <span>Watch Now</span>
-                  </>
-                ) : (
-                  <>
-                    <Info size={14} />
-                    <span>More Info</span>
-                  </>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAction(currentSlide);
+                  }}
+                  tabIndex={-1}
+                  className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg transition-all duration-300 ${
+                    isFocused
+                      ? 'scale-105 bg-blue-600 shadow-blue-500/20 ring-2 ring-white'
+                      : 'bg-blue-600/90 shadow-blue-600/10 hover:bg-blue-600'
+                  }`}
+                >
+                  {currentSlide.actionType === 'play' ? (
+                    <>
+                      <Play size={14} fill="currentColor" />
+                      <span>Watch Now</span>
+                    </>
+                  ) : (
+                    <>
+                      <Info size={14} />
+                      <span>More Info</span>
+                    </>
+                  )}
+                </button>
+                {currentSlide.isAuto && currentSlide.mediaId && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAction({
+                        ...currentSlide,
+                        actionType:
+                          currentSlide.actionType === 'play' ? 'details' : 'play',
+                      });
+                    }}
+                    tabIndex={-1}
+                    className="flex items-center gap-2 rounded-xl border border-white/25 bg-black/50 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition-all duration-300 hover:bg-black/75"
+                  >
+                    {currentSlide.actionType === 'play' ? (
+                      <>
+                        <Info size={14} />
+                        <span>Details</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play size={14} fill="currentColor" />
+                        <span>Play Now</span>
+                      </>
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
             )}
 
             {/* Dots Indicator */}
@@ -207,32 +278,45 @@ export const WelcomeCarousel: React.FC<WelcomeCarouselProps> = ({
           </div>
         </div>
       )}
-
-      {/* Slide Navigation Arrows */}
+      {/* Side-edge Hero Slide Navigation Arrows */}
       {slides.length > 1 && (
-        <div className="absolute bottom-6 right-6 z-10 flex gap-2 sm:bottom-10 sm:right-10">
+        <>
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               prevSlide();
             }}
             tabIndex={-1}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-800 bg-gray-950/40 text-gray-400 backdrop-blur-md transition-all duration-200 hover:border-gray-600 hover:text-white"
+            aria-label="Previous slide"
+            className="absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/50 text-gray-300 transition-all duration-200 hover:border-white/40 hover:bg-black/80 hover:text-white"
           >
             <ChevronLeft size={18} />
           </button>
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               nextSlide();
             }}
             tabIndex={-1}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-800 bg-gray-950/40 text-gray-400 backdrop-blur-md transition-all duration-200 hover:border-gray-600 hover:text-white"
+            aria-label="Next slide"
+            className="absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/50 text-gray-300 transition-all duration-200 hover:border-white/40 hover:bg-black/80 hover:text-white"
           >
             <ChevronRight size={18} />
           </button>
-        </div>
+        </>
       )}
+
+      {typeof currentSlide.progressPercent === 'number' &&
+        currentSlide.progressPercent > 0 && (
+          <div className="absolute bottom-0 left-0 right-0 z-20 h-1 bg-white/15">
+            <div
+              className="h-full bg-emerald-400 transition-all duration-300"
+              style={{ width: `${currentSlide.progressPercent}%` }}
+            />
+          </div>
+        )}
     </div>
   );
 };

@@ -11,6 +11,7 @@ import {
 interface ProgressEntry {
   id?: string;
   mediaId: string;
+  series_id?: string | number;
   itemId?: string;
   seasonId?: string | number;
   playbackFileId?: string;
@@ -117,7 +118,11 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
 
             if (!displayId || addedIds.has(displayId.toString())) continue;
 
-            const isSeries = (entry.is_series ?? 0) === 1;
+            const isSeries =
+              (entry.is_series ?? 0) === 1 ||
+              entry.type === 'series' ||
+              entry.series_number !== undefined ||
+              Boolean(entry.series_id);
 
             // Skip accidental short clicks on movies (<30s watched)
             if (
@@ -139,8 +144,22 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               .map(String);
             if (linkedIds.some((id) => completedIds.has(id))) continue;
 
-            const seriesId = isSeries ? entry.mediaId : undefined;
+            const seriesId = isSeries
+              ? entry.series_id ||
+                (entry.mediaId && String(entry.mediaId) !== String(displayId)
+                  ? entry.mediaId
+                  : undefined)
+              : undefined;
             if (seriesId && addedSeriesIds.has(seriesId.toString())) continue;
+
+            // Also deduplicate series episodes saved under different IDs (e.g. "The Court" vs "The Court - E1")
+            const baseTitleKey = (entry.title || entry.name || '')
+              .replace(/\s*[-–—:]\s*(S\d+\s*)?(E|Ep|Episode)\s*\d+.*$/i, '')
+              .trim()
+              .toLowerCase();
+            if (isSeries && baseTitleKey && addedSeriesIds.has(`title:${baseTitleKey}`)) {
+              continue;
+            }
 
             const timeLeft = formatTimeLeft(
               entry.currentTime || 0,
@@ -202,6 +221,9 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
             addedIds.add(displayId.toString());
             if (seriesId) {
               addedSeriesIds.add(seriesId.toString());
+            }
+            if (isSeries && baseTitleKey) {
+              addedSeriesIds.add(`title:${baseTitleKey}`);
             }
           } catch (err) {
             console.error(`Failed to parse CW entry for record`, record, err);
@@ -290,8 +312,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   }
 
   return (
-    <div className="mb-6 px-2 sm:px-0" data-focus-group="continue-watching">
-      <div className="mb-3 flex items-center justify-between">
+    <div className="mb-6 px-2 sm:px-1" data-focus-group="continue-watching">
+      <div className="mb-2 flex items-center justify-between">
         <h2 className="text-lg font-bold text-white sm:text-xl md:text-2xl">
           Continue Watching
         </h2>
@@ -319,12 +341,12 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
 
       <div
         ref={railRef}
-        className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:gap-4"
+        className="hide-scrollbar -mx-2 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-2 py-2.5 sm:gap-4"
       >
         {inProgressItems.map((item, index) => (
           <div
             key={`${item.id}-${index}`}
-            className="group relative w-[124px] shrink-0 snap-start sm:w-[152px] md:w-[172px] lg:w-[186px]"
+            className="group relative flex w-[132px] shrink-0 snap-start flex-col sm:w-[156px] md:w-[172px] lg:w-[184px]"
           >
             <button
               type="button"

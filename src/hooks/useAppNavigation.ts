@@ -241,17 +241,26 @@ export function useAppNavigation(
                     contentType === 'movie'
                   ? 'movie'
                   : 'series';
-            const fetchEpisodes =
+            const primaryFetch =
               effectiveContentType === 'movie' ? getMedia : getSeries;
+            const fallbackFetch =
+              effectiveContentType === 'movie' ? getSeries : getMedia;
 
-            const res = await fetchEpisodes({
+            let res = await primaryFetch({
               movieId: effectiveMovieId,
               seasonId: effectiveSeasonId,
               episodeId: effectiveEpisodeId,
               category: '*',
-            });
+            }).catch(() => ({ data: [] as MediaItem[] }));
+            if (!res.data?.length) {
+              res = await fallbackFetch({
+                movieId: effectiveMovieId,
+                seasonId: effectiveSeasonId,
+                episodeId: effectiveEpisodeId,
+                category: '*',
+              }).catch(() => ({ data: [] as MediaItem[] }));
+            }
             const episodeFiles = res.data;
-
             if (!episodeFiles?.length)
               throw new Error('No episode files returned.');
 
@@ -315,6 +324,43 @@ export function useAppNavigation(
                 });
                 if (res.data?.length) {
                   const movieFile = res.data[0];
+                  if (movieFile.is_season) {
+                    const epRes = await getMedia({
+                      movieId: item.id,
+                      seasonId: movieFile.id,
+                      category: context.category || '*',
+                    });
+                    const firstEp = epRes.data?.[0];
+                    if (firstEp) {
+                      const fileRes = firstEp.cmd
+                        ? { data: [firstEp] }
+                        : await getMedia({
+                            movieId: item.id,
+                            seasonId: movieFile.id,
+                            episodeId: firstEp.id,
+                            category: '*',
+                          });
+                      const epFile = fileRes.data?.[0] || firstEp;
+                      const enrichedEp: any = {
+                        ...epFile,
+                        _episodeCardId: firstEp.id,
+                        series_number: firstEp.series_number ?? epFile.series_number,
+                        series_id: item.id,
+                        season_id: movieFile.id,
+                        is_series: 1,
+                        is_episode: 1,
+                        title: epFile.title || firstEp.name || item.title || item.name,
+                        name: epFile.name || firstEp.name || item.name || item.title,
+                      };
+                      const { raw, proxied } = await resolveStreamUrl(
+                        epFile,
+                        isPortal,
+                        enrichedEp.series_number
+                      );
+                      openPlayer(enrichedEp, raw, proxied, resolvedResumeTime);
+                      return;
+                    }
+                  }
                   // eslint-disable-next-line @typescript-eslint/no-unused-vars
                   const { id, cmd, ...filteredItem } = item;
                   const finalMovieItem = {

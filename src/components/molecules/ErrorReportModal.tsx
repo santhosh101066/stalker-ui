@@ -1,8 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { reportErrorToAdmin, clearServerCache, type ReportErrorPayload } from '@/services/services';
+import {
+  reportErrorToAdmin,
+  clearServerCache,
+  diagnoseIssueWithAi,
+  type ReportErrorPayload,
+  type AiIssueDiagnosis,
+} from '@/services/services';
 import { toast } from 'react-toastify';
 import { isTizenDevice } from '@/utils/helpers';
-import { AlertCircle, Send, X, CheckCircle2, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  Send,
+  X,
+  CheckCircle2,
+  RefreshCw,
+  Sparkles,
+  Loader2,
+} from 'lucide-react';
 
 interface ErrorReportModalProps {
   isOpen: boolean;
@@ -36,6 +50,8 @@ export const ErrorReportModal: React.FC<ErrorReportModalProps> = ({
   const [comments, setComments] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isClearingCache, setIsClearingCache] = useState<boolean>(false);
+  const [isDiagnosing, setIsDiagnosing] = useState<boolean>(false);
+  const [diagnosis, setDiagnosis] = useState<AiIssueDiagnosis | null>(null);
   const [submitted, setSubmitted] = useState<boolean>(false);
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -46,6 +62,8 @@ export const ErrorReportModal: React.FC<ErrorReportModalProps> = ({
       setSubmitted(false);
       setIsSubmitting(false);
       setIsClearingCache(false);
+      setIsDiagnosing(false);
+      setDiagnosis(null);
     }
   }, [isOpen]);
 
@@ -260,6 +278,29 @@ export const ErrorReportModal: React.FC<ErrorReportModalProps> = ({
               />
             </div>
 
+            {/* AI Pre-Diagnostics */}
+            {diagnosis && (
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-left">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-300">
+                  <Sparkles size={13} />
+                  <span>
+                    AI Diagnosis ·{' '}
+                    {diagnosis.isValidBug ? 'Likely Stream/Server Issue' : 'Likely Fixable Locally'}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-200">
+                  {diagnosis.summary}
+                </p>
+                {diagnosis.quickFixSteps.length > 0 && (
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-zinc-300">
+                    {diagnosis.quickFixSteps.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             {/* Quick Self-Fix: Clear Cache Section */}
             <div className="flex items-center justify-between rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-3">
               <div className="space-y-0.5">
@@ -281,7 +322,35 @@ export const ErrorReportModal: React.FC<ErrorReportModalProps> = ({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  setIsDiagnosing(true);
+                  try {
+                    const res = await diagnoseIssueWithAi({
+                      errorTitle: selectedTag || 'Playback Issue',
+                      errorDescription: comments.trim() || defaultError || selectedTag,
+                      mediaInfo: mediaInfo as Record<string, unknown> | undefined,
+                    });
+                    setDiagnosis(res);
+                  } catch {
+                    toast.error('AI diagnosis unavailable right now');
+                  } finally {
+                    setIsDiagnosing(false);
+                  }
+                }}
+                disabled={isDiagnosing}
+                data-focusable="true"
+                className="flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-3.5 py-2.5 text-xs font-semibold text-indigo-200 transition-colors hover:bg-indigo-600/35 disabled:opacity-50"
+              >
+                {isDiagnosing ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Sparkles size={13} />
+                )}
+                <span>{isDiagnosing ? 'Diagnosing...' : 'Diagnose with AI'}</span>
+              </button>
               <button
                 type="button"
                 onClick={onClose}

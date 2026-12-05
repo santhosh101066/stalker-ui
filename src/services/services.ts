@@ -152,6 +152,10 @@ export interface CarouselSlide {
   mediaType?: 'movie' | 'series' | 'tv';
   mediaId?: string;
   order: number;
+  badge?: string;
+  progressPercent?: number;
+  isAuto?: boolean;
+  mediaItem?: MediaItem;
 }
 
 export const getCarouselSlides = async (
@@ -173,6 +177,38 @@ export const saveCarouselSlides = async (
     )
   ).data;
   return response;
+};
+
+export const refreshAutoCarousel = async (): Promise<{
+  success: boolean;
+  started?: boolean;
+  slides?: CarouselSlide[];
+}> => {
+  const response = await api.post<{
+    success: boolean;
+    started?: boolean;
+    slides?: CarouselSlide[];
+  }>('/admin/carousel/refresh');
+  return response.data;
+};
+
+export interface AiIssueDiagnosis {
+  isValidBug: boolean;
+  summary: string;
+  quickFixSteps: string[];
+  shouldSubmitReport: boolean;
+}
+
+export const diagnoseIssueWithAi = async (payload: {
+  errorTitle: string;
+  errorDescription: string;
+  mediaInfo?: Record<string, unknown> | null;
+}): Promise<AiIssueDiagnosis> => {
+  const response = await api.post<{
+    success: boolean;
+    diagnosis: AiIssueDiagnosis;
+  }>('/ai/diagnose-issue', payload);
+  return response.data.diagnosis;
 };
 
 export const getMovieUrl = async (params: Record<string, any> = {}) =>
