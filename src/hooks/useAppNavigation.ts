@@ -279,15 +279,15 @@ export function useAppNavigation(
               season_id: effectiveSeasonId,
               is_episode: 1,
               title:
-                episodeFile.title ||
-                episodeFile.name ||
                 item.title ||
-                item.name,
-              name:
-                episodeFile.name ||
-                episodeFile.title ||
                 item.name ||
-                item.title,
+                episodeFile.title ||
+                episodeFile.name,
+              name:
+                item.name ||
+                item.title ||
+                episodeFile.name ||
+                episodeFile.title,
             };
 
             const { raw, proxied } = await resolveStreamUrl(
@@ -350,8 +350,8 @@ export function useAppNavigation(
                         season_id: movieFile.id,
                         is_series: 1,
                         is_episode: 1,
-                        title: epFile.title || firstEp.name || item.title || item.name,
-                        name: epFile.name || firstEp.name || item.name || item.title,
+                        title: firstEp.title || firstEp.name || item.title || item.name || epFile.title,
+                        name: firstEp.name || firstEp.title || item.name || item.title || epFile.name,
                       };
                       const { raw, proxied } = await resolveStreamUrl(
                         epFile,
