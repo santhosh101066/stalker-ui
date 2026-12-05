@@ -206,7 +206,9 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               cw_content_type: entry.type,
               cw_category_id: entry.categoryId || null,
 
-              cw_episode_card_id: entry.episodeCardId || entry.itemId || null,
+              _episodeCardId:
+                (entry as any).episodeId || entry.episodeCardId || entry.itemId || undefined,
+              cw_episode_card_id: (entry as any).episodeId || entry.episodeCardId || entry.itemId || null,
               dbMediaId: record.mediaId,
               _dbMediaId: record.mediaId,
               _playbackFileId:
