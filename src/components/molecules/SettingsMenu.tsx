@@ -147,7 +147,7 @@ export const SettingsMenu = React.memo(() => {
   return (
     <div
       ref={settingsMenuRef}
-      className="settings-menu-container absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-56 origin-bottom-right flex-col rounded-xl border border-white/10 bg-gray-950/95 p-1.5 text-xs text-gray-100 shadow-[0_12px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl transition-all"
+      className="settings-menu-container custom-scrollbar absolute bottom-[calc(100%+12px)] right-0 z-50 flex max-h-[70vh] w-56 origin-bottom-right flex-col overflow-y-auto rounded-xl border border-white/10 bg-gray-950/95 p-1.5 text-xs text-gray-100 shadow-[0_12px_40px_rgba(0,0,0,0.85)] transition-all"
     >
       {/* MAIN MENU */}
       {activeSettingsMenu === 'main' && (

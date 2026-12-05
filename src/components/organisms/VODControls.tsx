@@ -150,7 +150,7 @@ export const VODControls = React.memo(() => {
             setHoverTime(null);
             if (!isDragging) setIsDragging(false);
           }}
-          className="group relative flex h-5 w-full cursor-pointer touch-none items-center md:h-6"
+          className="group relative flex h-7 w-full cursor-pointer touch-none items-center md:h-6"
         >
           <div className="relative h-1.5 w-full rounded-sm bg-white/30 transition-[height] group-hover:h-2 md:h-2">
             {/* Buffered */}
@@ -183,14 +183,14 @@ export const VODControls = React.memo(() => {
         </div>
 
         {/* Bottom Controls Row */}
-        <div className="vod-controls-buttons-row mt-3 flex items-center justify-between text-white md:mt-5">
-          <div className="flex items-center space-x-4 md:space-x-8">
+        <div className="vod-controls-buttons-row mt-2.5 flex items-center justify-between gap-2 text-white md:mt-5">
+          <div className="flex min-w-0 items-center space-x-2.5 sm:space-x-4 md:space-x-8">
             <button
               type="button"
               data-focusable="true"
               data-control="play-pause"
               onClick={togglePlay}
-              className="text-white transition-colors hover:text-blue-400"
+              className="flex min-h-[36px] min-w-[36px] items-center justify-center text-white transition-colors hover:text-blue-400 md:min-h-0 md:min-w-0"
               title={isPaused ? 'Play (Space)' : 'Pause (Space)'}
             >
               {isPaused ? (
@@ -200,7 +200,7 @@ export const VODControls = React.memo(() => {
               )}
             </button>
 
-            <div className="flex items-center space-x-3 md:space-x-5">
+            <div className="flex items-center space-x-1.5 sm:space-x-3 md:space-x-5">
               {episodes && episodes.length > 0 && (
                 <button
                   type="button"
@@ -252,14 +252,14 @@ export const VODControls = React.memo(() => {
               </div>
             )}
 
-            <div className="flex items-center space-x-1 font-mono text-xs text-gray-300 md:text-sm">
+            <div className="flex items-center space-x-1 whitespace-nowrap font-mono text-[11px] text-gray-300 sm:text-xs md:text-sm">
               <span>{formatTime(currentTime)}</span>
               <span>/</span>
               <span>{formatTime(duration)}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-5 md:gap-8">
+          <div className="flex flex-shrink-0 items-center gap-2 sm:gap-5 md:gap-8">
             {!isReceiver && (
               <button
                 type="button"
@@ -321,7 +321,7 @@ export const VODControls = React.memo(() => {
                 data-focusable="true"
                 data-control="fullscreen"
                 onClick={toggleFullscreen}
-                className="text-white hover:text-blue-400"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center text-white hover:text-blue-400 md:min-h-0 md:min-w-0"
                 title="Fullscreen (F)"
               >
                 {isFullscreen ? (
@@ -339,13 +339,13 @@ export const VODControls = React.memo(() => {
                 data-focusable="true"
                 data-control="more-options"
                 onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
-                className="p-1.5 text-white transition-colors hover:text-blue-400"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center p-1.5 text-white transition-colors hover:text-blue-400"
                 title="More Options"
               >
                 <MoreVertical className="h-5 w-5" />
               </button>
               {isMoreMenuOpen && (
-                <div className="more-options-menu absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-48 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-sm text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl">
+                <div className="more-options-menu absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-48 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-sm text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)]">
                   <button
                     type="button"
                     onClick={() => {

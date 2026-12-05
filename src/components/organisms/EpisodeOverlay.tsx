@@ -9,6 +9,11 @@ import {
 import type { MediaItem } from '@/types';
 import '@/components/organisms/TvChannelList.css'; // Reuse glassmorphism styles
 
+interface EpisodeMediaItem extends MediaItem {
+  _episodeCardId?: string | number;
+  playbackFileId?: string | number;
+}
+
 export interface EpisodeOverlayRef {
   handleKeyDown: (e: KeyboardEvent) => void;
 }
@@ -37,11 +42,12 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
     const isMatchingEpisode = useCallback(
       (ep: MediaItem) => {
         if (!ep) return false;
-        const cur = currentItem;
+        const epExt = ep as EpisodeMediaItem;
+        const cur = currentItem as EpisodeMediaItem | null | undefined;
         const targetId = currentItemId ? String(currentItemId).replace('ep_', '') : undefined;
         const epId = ep.id ? String(ep.id).replace('ep_', '') : undefined;
-        const epCardId = (ep as any)._episodeCardId ? String((ep as any)._episodeCardId).replace('ep_', '') : undefined;
-        const epPlaybackId = (ep as any).playbackFileId ? String((ep as any).playbackFileId) : undefined;
+        const epCardId = epExt._episodeCardId ? String(epExt._episodeCardId).replace('ep_', '') : undefined;
+        const epPlaybackId = epExt.playbackFileId ? String(epExt.playbackFileId) : undefined;
 
         // 1. Direct ID / Card ID / Playback ID matches against targetId
         if (targetId) {
@@ -53,8 +59,8 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
         // 2. Direct comparison against active playing item (from continue watching or details)
         if (cur) {
           const curId = cur.id ? String(cur.id).replace('ep_', '') : undefined;
-          const curCardId = (cur as any)._episodeCardId ? String((cur as any)._episodeCardId).replace('ep_', '') : undefined;
-          const curPlaybackId = (cur as any).playbackFileId ? String((cur as any).playbackFileId) : undefined;
+          const curCardId = cur._episodeCardId ? String(cur._episodeCardId).replace('ep_', '') : undefined;
+          const curPlaybackId = cur.playbackFileId ? String(cur.playbackFileId) : undefined;
 
           if (epId && (epId === curId || epId === curCardId || epId === curPlaybackId)) return true;
           if (epCardId && (epCardId === curId || epCardId === curCardId || epCardId === curPlaybackId)) return true;
@@ -85,6 +91,7 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
       initialIndex !== -1 ? initialIndex : 0
     );
     const episodeListRef = useRef<HTMLDivElement>(null);
+    const closeBtnRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
       const idx = episodes.findIndex(isMatchingEpisode);
@@ -95,35 +102,57 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
 
     const handleKeyDown = useCallback(
       (e: KeyboardEvent) => {
-        const activeKeys = [38, 40, 13, 0, 10009, 8, 10073];
-        if (!activeKeys.includes(e.keyCode)) {
+        const activeKeys = [33, 34, 38, 40, 13, 0, 27, 10009, 8, 10073];
+        if (!activeKeys.includes(e.keyCode) && e.key !== 'Escape') {
           return;
         }
 
         e.preventDefault();
         e.stopPropagation();
 
+        if (e.key === 'Escape' || e.keyCode === 27) {
+          onBack();
+          return;
+        }
+
         const focusable = Array.from(
           episodeListRef.current?.querySelectorAll('[data-focusable="true"]') ||
             []
         ) as HTMLElement[];
 
+        const PAGE_JUMP = 10;
+
         switch (e.keyCode) {
+          case 33: // PageUp
+            setFocusedIndex((prev) => Math.max(0, prev - PAGE_JUMP));
+            break;
+          case 34: // PageDown
+            setFocusedIndex((prev) =>
+              Math.min(Math.max(0, focusable.length - 1), prev + PAGE_JUMP)
+            );
+            break;
           case 38: // Up
             if (focusedIndex > 0) {
               setFocusedIndex(focusedIndex - 1);
+            } else if (focusedIndex === 0 && showCloseButton) {
+              setFocusedIndex(-1);
             }
             break;
           case 40: // Down
-            if (focusedIndex < focusable.length - 1) {
+            if (focusedIndex === -1 && focusable.length > 0) {
+              setFocusedIndex(0);
+            } else if (focusedIndex < focusable.length - 1) {
               setFocusedIndex(focusedIndex + 1);
             }
             break;
           case 13: // Enter
-            if (focusable[focusedIndex]) {
+            if (focusedIndex === -1 && showCloseButton) {
+              onBack();
+            } else if (focusable[focusedIndex]) {
               focusable[focusedIndex].click();
             }
             break;
+          case 0:
           case 10009: // Return
           case 8: // Backspace
           case 10073: // TV Channel List button or custom close
@@ -131,7 +160,7 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
             break;
         }
       },
-      [focusedIndex, onBack]
+      [focusedIndex, onBack, showCloseButton]
     );
 
     useImperativeHandle(
@@ -143,6 +172,12 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
     );
 
     useEffect(() => {
+      if (focusedIndex === -1) {
+        const timer = setTimeout(() => {
+          closeBtnRef.current?.focus({ preventScroll: true });
+        }, 20);
+        return () => clearTimeout(timer);
+      }
       const focusable = Array.from(
         episodeListRef.current?.querySelectorAll('[data-focusable="true"]') ||
           []
@@ -155,16 +190,21 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
             block: 'nearest',
           });
         }
-      }, 50);
+      }, 20);
       return () => clearTimeout(timer);
     }, [focusedIndex]);
 
     return (
-      <div className="animate-in slide-in-from-right absolute bottom-0 right-0 top-0 z-50 flex w-80 flex-col border-l border-white/10 bg-slate-950/95 p-4 text-white shadow-2xl backdrop-blur-xl duration-300">
+      <div className="animate-in slide-in-from-right absolute bottom-0 right-0 top-0 z-50 flex w-full flex-col border-l border-white/10 bg-slate-950/95 p-4 text-white shadow-2xl duration-300 sm:w-80">
         {showCloseButton && (
           <button
+            ref={closeBtnRef}
             onClick={onBack}
-            className="absolute right-4 top-4 z-50 rounded-full p-1.5 text-gray-400 outline-none transition-transform hover:scale-105 hover:text-white focus:bg-white/10 focus:text-white"
+            className={`absolute right-4 top-4 z-50 flex h-9 w-9 items-center justify-center rounded-full outline-none transition-all hover:scale-105 hover:text-white ${
+              focusedIndex === -1
+                ? 'scale-110 bg-blue-600 text-white ring-2 ring-blue-400'
+                : 'bg-white/5 text-gray-400 focus:bg-white/10 focus:text-white'
+            }`}
             aria-label="Close"
             data-focusable="true"
           >

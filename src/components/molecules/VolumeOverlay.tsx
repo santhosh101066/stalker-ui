@@ -23,7 +23,7 @@ export const VolumeOverlay = React.memo<VolumeOverlayProps>(
 
     return (
       <div className="volume-overlay-pill pointer-events-none absolute left-1/2 top-14 z-40 -translate-x-1/2">
-        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/80 px-4 py-2.5 text-white shadow-2xl backdrop-blur-md">
+        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/80 px-4 py-2.5 text-white shadow-2xl">
           <Icon
             className={`h-5 w-5 shrink-0 transition-transform duration-150 ${
               volumeOverlay.isMuted || effectivePercent === 0

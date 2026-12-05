@@ -103,9 +103,10 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    const [focusedColumn, setFocusedColumn] = useState<'groups' | 'channels'>(
-      'channels'
-    );
+    const [focusedColumn, setFocusedColumn] = useState<
+      'groups' | 'channels' | 'close'
+    >('channels');
+    const closeBtnRef = useRef<HTMLButtonElement>(null);
     const [selectedGroup, setSelectedGroup] = useState<
       ChannelGroup | undefined
     >(channelGroups[initialIndexes.groupIdx] || channelGroups[0]);
@@ -181,29 +182,81 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
 
     const handleKeyDown = useCallback(
       (e: KeyboardEvent) => {
-        const activeKeys = [37, 38, 39, 40, 13, 0, 10009, 8, 10073];
-        if (!activeKeys.includes(e.keyCode)) {
+        const activeKeys = [33, 34, 37, 38, 39, 40, 13, 0, 27, 10009, 8, 10073];
+        if (!activeKeys.includes(e.keyCode) && e.key !== 'Escape') {
           return;
         }
 
         e.preventDefault();
         e.stopPropagation();
 
+        if (e.key === 'Escape' || e.keyCode === 27) {
+          if (isMobile && showChannelsList) {
+            setShowChannelsList(false);
+          } else {
+            onBack();
+          }
+          return;
+        }
+
+        const PAGE_JUMP = 10;
+
         switch (e.keyCode) {
+          case 33: // PageUp
+            if (focusedColumn === 'groups') {
+              setFocusedGroupIndex((prev) => Math.max(0, prev - PAGE_JUMP));
+            } else if (focusedColumn === 'channels') {
+              setFocusedChannelIndex((prev) => Math.max(0, prev - PAGE_JUMP));
+            }
+            break;
+          case 34: // PageDown
+            if (focusedColumn === 'groups') {
+              setFocusedGroupIndex((prev) =>
+                Math.min(Math.max(0, channelGroups.length - 1), prev + PAGE_JUMP)
+              );
+            } else if (focusedColumn === 'channels') {
+              setFocusedChannelIndex((prev) =>
+                Math.min(Math.max(0, filteredChannels.length - 1), prev + PAGE_JUMP)
+              );
+            }
+            break;
           case 37:
-            setFocusedColumn('groups');
+            if (focusedColumn === 'close') {
+              setFocusedColumn('channels');
+            } else {
+              setFocusedColumn('groups');
+            }
             break;
           case 39:
-            setFocusedColumn('channels');
+            if (focusedColumn === 'groups') {
+              setFocusedColumn('channels');
+            } else if (focusedColumn === 'channels' && showCloseButton && !isMobile) {
+              setFocusedColumn('close');
+            }
             break;
           case 38:
+            if (focusedColumn === 'close') {
+              break;
+            }
             if (focusedColumn === 'groups') {
-              setFocusedGroupIndex((prev) => (prev > 0 ? prev - 1 : 0));
+              if (focusedGroupIndex === 0 && showCloseButton && !isMobile) {
+                setFocusedColumn('close');
+              } else {
+                setFocusedGroupIndex((prev) => (prev > 0 ? prev - 1 : 0));
+              }
             } else {
-              setFocusedChannelIndex((prev) => (prev > 0 ? prev - 1 : 0));
+              if (focusedChannelIndex === 0 && showCloseButton && !isMobile) {
+                setFocusedColumn('close');
+              } else {
+                setFocusedChannelIndex((prev) => (prev > 0 ? prev - 1 : 0));
+              }
             }
             break;
           case 40:
+            if (focusedColumn === 'close') {
+              setFocusedColumn(filteredChannels.length > 0 ? 'channels' : 'groups');
+              break;
+            }
             if (focusedColumn === 'groups') {
               setFocusedGroupIndex((prev) =>
                 prev < channelGroups.length - 1
@@ -219,12 +272,14 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
             }
             break;
           case 13:
-            if (focusedColumn === 'groups') {
+            if (focusedColumn === 'close') {
+              onBack();
+            } else if (focusedColumn === 'groups') {
               handleGroupClick(
                 channelGroups[focusedGroupIndex],
                 focusedGroupIndex
               );
-            } else {
+            } else if (filteredChannels[focusedChannelIndex]) {
               onChannelSelect(filteredChannels[focusedChannelIndex]);
             }
             break;
@@ -251,6 +306,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
         handleGroupClick,
         isMobile,
         showChannelsList,
+        showCloseButton,
       ]
     );
 
@@ -282,6 +338,12 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
     }, [focusedGroupIndex, focusedColumn]);
 
     useEffect(() => {
+      if (focusedColumn === 'close') {
+        closeBtnRef.current?.focus();
+      }
+    }, [focusedColumn]);
+
+    useEffect(() => {
       if (channelListRef.current) {
         const container = channelListRef.current;
         const targetScrollTop = Math.max(
@@ -304,8 +366,13 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
         {}
         {!isMobile && showCloseButton && (
           <button
+            ref={closeBtnRef}
             onClick={onBack}
-            className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-gray-400 outline-none transition-transform hover:scale-105 hover:text-white focus:bg-white/10 focus:text-white"
+            className={`absolute right-4 top-4 z-10 rounded-full p-1.5 outline-none transition-all hover:scale-105 hover:text-white ${
+              focusedColumn === 'close'
+                ? 'scale-110 bg-blue-600 text-white ring-2 ring-blue-400'
+                : 'text-gray-400 focus:bg-white/10 focus:text-white'
+            }`}
             aria-label="Close"
             data-focusable="true"
           >
@@ -430,7 +497,7 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
           }`}
         >
           {isMobile && (
-            <div className="sticky top-0 z-20 mb-2 flex w-full items-center justify-between rounded-b-2xl border-b border-white/10 bg-gray-900/90 p-3 shadow-md backdrop-blur-xl sm:p-4">
+            <div className="sticky top-0 z-20 mb-2 flex w-full items-center justify-between rounded-b-2xl border-b border-white/10 bg-gray-900/95 p-3 shadow-md sm:p-4">
               <button
                 onClick={() => setShowChannelsList(false)}
                 className="flex flex-1 items-center text-white/90 transition-colors hover:text-white"

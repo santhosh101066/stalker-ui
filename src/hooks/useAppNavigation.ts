@@ -102,16 +102,6 @@ export function useAppNavigation(
 
   const openPlayer = useCallback(
     (item: MediaItem, raw: string, proxied: string, resumeTime?: number) => {
-      console.log('[PlayerDebug] openPlayer:', {
-        id: item.id,
-        name: item.name || item.title,
-        is_series: item.is_series,
-        is_episode: item.is_episode,
-        is_playable_movie: item.is_playable_movie,
-        raw,
-        proxied,
-        resumeTime,
-      });
       setCurrentItem(item);
       setRawStreamUrl(raw);
       setStreamUrl(proxied);
@@ -119,7 +109,7 @@ export function useAppNavigation(
         resumeTime !== undefined ? { currentTime: resumeTime } : undefined
       );
     },
-    []
+    [setStreamUrl]
   );
 
   const startPlayback = useCallback(
@@ -189,14 +179,13 @@ export function useAppNavigation(
         }
 
         const isEpisode =
-          item.is_episode == 1 ||
-          item.is_episode === true ||
-          item.series_number !== undefined ||
-          (item as any).season_id !== undefined ||
-          (item as any).series_id !== undefined ||
-          (currentSeriesItem !== null &&
-            !item.is_playable_movie &&
-            Boolean(context.movieId));
+          !item.is_playable_movie &&
+          (item.is_episode == 1 ||
+            item.is_episode === true ||
+            item.series_number !== undefined ||
+            (item as any).season_id !== undefined ||
+            (item as any).series_id !== undefined ||
+            (currentSeriesItem !== null && Boolean(context.movieId)));
 
         if (isEpisode) {
           try {
@@ -310,6 +299,7 @@ export function useAppNavigation(
           contentType === 'movie' && context.category !== null;
 
         if (isInsideMovieCategory || item.is_playable_movie) {
+          setCurrentSeriesItem(null);
           try {
             // On Stalker portals, item.id is the movie ID while create_link expects the child file ID from getMedia.
             // Fetching child movie files first avoids resolving a random file whose file_id happens to match item.id.
@@ -482,11 +472,6 @@ export function useAppNavigation(
             totalItemsCount,
           };
 
-          // Push window history states manually to match the two React history frame additions
-          window.history.pushState({ depth: prevNavDepth.current + 1 }, '');
-          window.history.pushState({ depth: prevNavDepth.current + 2 }, '');
-          prevNavDepth.current = prevNavDepth.current + 2;
-
           setHistory((prev) => [...prev, homeState, seasonState]);
 
           const episodeContext: ContextType = {
@@ -520,7 +505,15 @@ export function useAppNavigation(
         setIsResolving(false);
       }
     },
-    [context, fetchData, focusedIndex, items, totalItemsCount, startPlayback]
+    [
+      contentType,
+      context,
+      fetchData,
+      focusedIndex,
+      items,
+      totalItemsCount,
+      startPlayback,
+    ]
   );
 
   const handleItemClick = useCallback(
@@ -676,6 +669,8 @@ export function useAppNavigation(
     streamUrl,
     history,
     isRestoringFromHistory,
+    setStreamUrl,
+    setFocusedIndex,
     setItems,
     setContext,
     setTotalItemsCount,
@@ -713,7 +708,7 @@ export function useAppNavigation(
       }
       setStreamUrl(castStreamUrl ?? castRawStreamUrl ?? null);
     },
-    [setContext]
+    [setContext, setStreamUrl]
   );
 
   const debounceChannelChange = useCallback(
@@ -781,7 +776,9 @@ export function useAppNavigation(
 
   useEffect(() => {
     if (navDepth > prevNavDepth.current) {
-      window.history.pushState({ depth: navDepth }, '');
+      for (let d = prevNavDepth.current + 1; d <= navDepth; d++) {
+        window.history.pushState({ depth: d }, '');
+      }
     }
     prevNavDepth.current = navDepth;
   }, [navDepth]);

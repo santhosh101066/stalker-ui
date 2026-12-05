@@ -48,7 +48,7 @@ export const CenterControlsOverlay: React.FC<CenterControlsOverlayProps> = React
               e.stopPropagation();
               onSeek(-10);
             }}
-            className={`group relative flex h-12 w-12 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-all duration-200 active:scale-95 sm:h-14 sm:w-14 ${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} ${
+            className={`group relative flex h-12 w-12 items-center justify-center rounded-full border shadow-xl transition-all duration-200 active:scale-95 sm:h-14 sm:w-14 ${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} ${
               isSeekingRewind
                 ? 'scale-110 border-blue-400 bg-blue-600/90 text-white shadow-[0_0_20px_rgba(59,130,246,0.6)]'
                 : 'border-white/15 bg-black/60 text-white/90 hover:scale-110 hover:border-white/30 hover:bg-black/85 hover:text-white'
@@ -87,7 +87,7 @@ export const CenterControlsOverlay: React.FC<CenterControlsOverlayProps> = React
                 e.stopPropagation();
                 togglePlay();
               }}
-              className={`group flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-blue-600/90 text-white shadow-[0_0_25px_rgba(37,99,235,0.45)] backdrop-blur-md transition-all duration-200 hover:scale-110 hover:bg-blue-500 hover:shadow-[0_0_35px_rgba(59,130,246,0.65)] active:scale-95 sm:h-20 sm:w-20 ${controlsVisible && !isBuffering ? 'pointer-events-auto' : 'pointer-events-none'} ${
+              className={`group flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-blue-600/90 text-white shadow-[0_0_25px_rgba(37,99,235,0.45)] transition-all duration-200 hover:scale-110 hover:bg-blue-500 hover:shadow-[0_0_35px_rgba(59,130,246,0.65)] active:scale-95 sm:h-20 sm:w-20 ${controlsVisible && !isBuffering ? 'pointer-events-auto' : 'pointer-events-none'} ${
                 isBuffering ? 'scale-75 opacity-0' : 'scale-100 opacity-100'
               }`}
               title={isPaused ? 'Play (Space)' : 'Pause (Space)'}
@@ -108,7 +108,7 @@ export const CenterControlsOverlay: React.FC<CenterControlsOverlayProps> = React
               e.stopPropagation();
               onSeek(10);
             }}
-            className={`group relative flex h-12 w-12 items-center justify-center rounded-full border shadow-xl backdrop-blur-md transition-all duration-200 active:scale-95 sm:h-14 sm:w-14 ${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} ${
+            className={`group relative flex h-12 w-12 items-center justify-center rounded-full border shadow-xl transition-all duration-200 active:scale-95 sm:h-14 sm:w-14 ${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} ${
               isSeekingForward
                 ? 'scale-110 border-blue-400 bg-blue-600/90 text-white shadow-[0_0_20px_rgba(59,130,246,0.6)]'
                 : 'border-white/15 bg-black/60 text-white/90 hover:scale-110 hover:border-white/30 hover:bg-black/85 hover:text-white'

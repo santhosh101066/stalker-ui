@@ -101,11 +101,12 @@ const DetailModal: React.FC<DetailModalProps> = ({
 
   return (
     <div className="detail-modal-container fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md transition-all duration-300">
-      <div className="custom-scrollbar relative flex max-h-[85vh] w-full max-w-4xl flex-col gap-6 overflow-y-auto rounded-3xl border border-white/10 bg-[#071329]/95 p-6 text-gray-200 shadow-2xl backdrop-blur-xl md:flex-row md:gap-8 md:p-8">
+      <div className="custom-scrollbar relative flex max-h-[85vh] w-full max-w-4xl flex-col gap-5 overflow-y-auto rounded-2xl border border-white/10 bg-[#071329]/95 p-4 text-gray-200 shadow-2xl backdrop-blur-xl sm:rounded-3xl sm:p-6 md:flex-row md:gap-8 md:p-8">
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="z-55 absolute right-4 top-4 rounded-full bg-white/5 p-2 text-gray-400 transition-all duration-200 hover:bg-white/10 hover:text-white"
+          aria-label="Close"
+          className="z-55 absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-gray-400 transition-all duration-200 hover:bg-white/10 hover:text-white sm:right-4 sm:top-4"
           data-focusable="true"
         >
           <X size={20} />

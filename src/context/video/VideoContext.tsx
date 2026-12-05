@@ -145,6 +145,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const [selectedQuality, setSelectedQuality] = useState(-1);
   const [audioTracks, setAudioTracks] = useState<AudioOption[]>([]);
   const [selectedAudioTrack, setSelectedAudioTrack] = useState(0);
+  const [hlsSubtitleTracks, setHlsSubtitleTracks] = useState<CaptionOption[]>([]);
   const [selectedCaptionTrack, setSelectedCaptionTrack] = useState<string>('off');
 
   // --- App & UI States ---
@@ -318,6 +319,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     setSelectedQuality(-1);
     setAudioTracks([]);
     setSelectedAudioTrack(0);
+    setHlsSubtitleTracks([]);
     setSelectedCaptionTrack('off');
     hasRestoredProgress.current = false;
     hasUserSeekedRef.current = false;
@@ -340,21 +342,12 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       return;
     }
 
-    const isProgressive = [
-      '.mp4',
-      '.mkv',
-      '.avi',
-      '.mov',
-      '.flv',
-      '.wmv',
-      '.m4v',
-      '.3gp',
-      '.mpg',
-      '.mpeg',
-    ].some((ext) => rawStreamUrl?.toLowerCase().split('?')[0].endsWith(ext));
+    const isM3u8Stream =
+      rawStreamUrl?.toLowerCase().split('?')[0].endsWith('.m3u8') ||
+      streamUrl.toLowerCase().split('?')[0].endsWith('.m3u8');
 
     setSubtitles([]);
-    if (!isProgressive || !rawStreamUrl) return;
+    if (isM3u8Stream || !rawStreamUrl) return;
 
     let isCancelled = false;
     const fetchSubtitles = async () => {
@@ -411,40 +404,94 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       }
     });
 
-    return list;
-  }, [item?.subtitles, subtitles]);
-
-  const selectCaptionTrack = useCallback((trackId: string) => {
-    setSelectedCaptionTrack(trackId);
-    const videoEl = playerRef.current;
-    if (!videoEl) return;
-
-    if (trackId === 'off') {
-      localStorage.setItem('stalker_captions_enabled', 'false');
-    } else {
-      localStorage.setItem('stalker_captions_enabled', 'true');
-    }
-
-    const tracks = videoEl.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      const t = tracks[i];
-      const matchId = t.id || `track-${i}`;
-      const shouldShow =
-        trackId !== 'off' && (matchId === trackId || t.label === trackId);
-      t.mode = shouldShow ? 'showing' : 'disabled';
-    }
-
-    if (hlsRef.current && typeof hlsRef.current.subtitleTrack === 'number') {
-      if (trackId === 'off') {
-        hlsRef.current.subtitleTrack = -1;
-      } else {
-        const idx = hlsRef.current.subtitleTracks.findIndex(
-          (st) => st.name === trackId || String(st.id) === trackId
-        );
-        if (idx !== -1) hlsRef.current.subtitleTrack = idx;
+    hlsSubtitleTracks.forEach((sub) => {
+      if (!seen.has(sub.label)) {
+        seen.add(sub.label);
+        list.push(sub);
       }
-    }
-  }, []);
+    });
+
+    return list;
+  }, [item?.subtitles, subtitles, hlsSubtitleTracks]);
+
+  const applyCaptionSelection = useCallback(
+    (trackId: string) => {
+      const videoEl = playerRef.current;
+      if (!videoEl) return;
+
+      const selectedOption = captionTracks.find((c) => c.id === trackId);
+      const trackEls = Array.from(videoEl.querySelectorAll('track'));
+      const handledTextTracks = new Set<TextTrack>();
+
+      trackEls.forEach((trackEl) => {
+        if (!trackEl.track) return;
+        handledTextTracks.add(trackEl.track);
+        const shouldShow =
+          trackId !== 'off' &&
+          (trackEl.id === trackId ||
+            (selectedOption ? trackEl.label === selectedOption.label : false));
+        trackEl.track.mode = shouldShow ? 'hidden' : 'disabled';
+      });
+
+      const tracks = videoEl.textTracks;
+      for (let i = 0; i < tracks.length; i++) {
+        const t = tracks[i];
+        if (handledTextTracks.has(t)) continue;
+        const matchId = t.id || `track-${i}`;
+        const shouldShow =
+          trackId !== 'off' &&
+          (matchId === trackId ||
+            t.label === trackId ||
+            (selectedOption ? t.label === selectedOption.label : false));
+        t.mode = shouldShow ? 'hidden' : 'disabled';
+      }
+
+      if (hlsRef.current && typeof hlsRef.current.subtitleTrack === 'number') {
+        if (trackId === 'off') {
+          hlsRef.current.subtitleTrack = -1;
+        } else if (trackId.startsWith('hls-sub-')) {
+          const hlsIdx = parseInt(trackId.replace('hls-sub-', ''), 10);
+          if (!Number.isNaN(hlsIdx)) hlsRef.current.subtitleTrack = hlsIdx;
+        } else {
+          const idx = hlsRef.current.subtitleTracks.findIndex(
+            (st) =>
+              st.name === trackId ||
+              String(st.id) === trackId ||
+              (selectedOption ? st.name === selectedOption.label : false)
+          );
+          if (idx !== -1) hlsRef.current.subtitleTrack = idx;
+        }
+      }
+    },
+    [captionTracks]
+  );
+
+  const selectCaptionTrack = useCallback(
+    (trackId: string) => {
+      setSelectedCaptionTrack(trackId);
+      if (trackId === 'off') {
+        localStorage.setItem('stalker_captions_enabled', 'false');
+      } else {
+        localStorage.setItem('stalker_captions_enabled', 'true');
+      }
+      applyCaptionSelection(trackId);
+    },
+    [applyCaptionSelection]
+  );
+
+  // Re-apply active caption selection when <track> elements mount or textTracks update
+  useEffect(() => {
+    applyCaptionSelection(selectedCaptionTrack);
+    const videoEl = playerRef.current;
+    if (!videoEl?.textTracks) return;
+    const onAddTrack = () => {
+      applyCaptionSelection(selectedCaptionTrack);
+    };
+    videoEl.textTracks.addEventListener('addtrack', onAddTrack);
+    return () => {
+      videoEl.textTracks.removeEventListener('addtrack', onAddTrack);
+    };
+  }, [selectedCaptionTrack, captionTracks, applyCaptionSelection]);
 
   const toggleCaptions = useCallback(() => {
     if (captionTracks.length <= 1) return;
@@ -782,20 +829,12 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       (rawStreamUrl && rawStreamUrl.toLowerCase().includes('m3u8')) ||
       activeSrc.toLowerCase().includes('m3u8');
 
-    console.log('[PlayerDebug] Attaching source:', {
-      activeSrc,
-      rawStreamUrl,
-      isM3u8,
-      hlsSupported: Hls.isSupported(),
-      useTranscode,
-      useProxy,
-      contentType,
-    });
-
     if (isM3u8 && Hls.isSupported()) {
       const hls = new Hls({
         enableSoftwareAES: true,
         enableWorker: !isTizen,
+        enableWebVTT: true,
+        enableCEA708Captions: true,
         stretchShortVideoTrack: true,
         manifestLoadingTimeOut: 30000,
         manifestLoadingMaxRetry: 10,
@@ -825,19 +864,10 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       hls.attachMedia(videoEl);
 
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-        console.log('[PlayerDebug] HLS MEDIA_ATTACHED -> loading:', activeSrc);
         hls.loadSource(activeSrc);
       });
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
-        console.log('[PlayerDebug] HLS MANIFEST_PARSED:', {
-          levels: data.levels?.map((l) => ({
-            width: l.width,
-            height: l.height,
-            videoCodec: l.videoCodec,
-            audioCodec: l.audioCodec,
-          })),
-        });
         const levels: QualityOption[] = [
           { id: -1, label: 'Auto', height: 0, bitrate: 0 },
           ...(data.levels || []).map((lvl, idx) => ({
@@ -868,15 +898,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         setSelectedAudioTrack(hls.audioTrack >= 0 ? hls.audioTrack : 0);
       });
 
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
+        const hlsSubs: CaptionOption[] = (data.subtitleTracks || []).map(
+          (t, idx) => ({
+            id: `hls-sub-${idx}`,
+            label: t.name || t.lang || `Subtitle ${idx + 1}`,
+            lang: t.lang,
+          })
+        );
+        setHlsSubtitleTracks(hlsSubs);
+      });
+
       hls.on(Hls.Events.ERROR, (_evt, data: any) => {
-        console.warn('[PlayerDebug] HLS ERROR:', {
-          type: data.type,
-          details: data.details,
-          fatal: data.fatal,
-          status: data.response?.code || data.response?.status,
-          reason: data.reason,
-          err: data.err?.message,
-        });
         if (
           data.details === 'bufferStalledError' ||
           data.details === 'bufferNudgeOnStall' ||
@@ -968,11 +1001,9 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     }
 
     // Native progressive / Safari HLS / Tizen native playback
-    console.log('[PlayerDebug] Using native <video> src:', activeSrc);
     videoEl.src = activeSrc;
     videoEl.load();
     videoEl.play().catch((err) => {
-      console.warn('[PlayerDebug] Native initial play() rejected:', err?.name, err?.message);
       if (err?.name === 'NotAllowedError') {
         videoEl.muted = true;
         setIsMuted(true);
@@ -1400,22 +1431,11 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     const videoEl = playerRef.current;
     if (!videoEl) return;
 
-    const onLoadStart = () =>
-      console.log('[PlayerDebug] <video> loadstart, src:', videoEl.currentSrc || videoEl.src);
-    const onLoadedMetadata = () =>
-      console.log('[PlayerDebug] <video> loadedmetadata:', {
-        duration: videoEl.duration,
-        width: videoEl.videoWidth,
-        height: videoEl.videoHeight,
-        readyState: videoEl.readyState,
-      });
     const onPlay = () => {
-      console.log('[PlayerDebug] <video> play');
       setIsPlaying(true);
       setIsPaused(false);
     };
     const onPause = () => {
-      console.log('[PlayerDebug] <video> pause, readyState:', videoEl.readyState);
       setIsPlaying(false);
       setIsPaused(true);
       saveProgressRef.current();
@@ -1428,18 +1448,15 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       }
     };
     const onWaiting = () => {
-      console.log('[PlayerDebug] <video> waiting, currentTime:', videoEl.currentTime);
       setIsBuffering(true);
     };
     const onPlaying = () => {
-      console.log('[PlayerDebug] <video> playing, currentTime:', videoEl.currentTime);
       setIsBuffering(false);
       setIsRecovering(false);
       setIsPlaying(true);
       setIsPaused(false);
     };
     const onStalled = () => {
-      console.warn('[PlayerDebug] <video> stalled, currentTime:', videoEl.currentTime);
       if (videoEl.paused) videoEl.play().catch(() => {});
     };
     const onVolumeChange = () => {
@@ -1452,13 +1469,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       }
     };
     const onNativeError = () => {
-      console.error('[PlayerDebug] <video> error:', {
-        code: videoEl.error?.code,
-        message: videoEl.error?.message,
-        networkState: videoEl.networkState,
-        readyState: videoEl.readyState,
-        src: videoEl.getAttribute('src'),
-      });
       if (!videoEl.getAttribute('src') && !hlsRef.current) return;
       const errCode = videoEl.error?.code;
       if (
@@ -1476,8 +1486,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       handleErrorRef.current({ error: videoEl.error });
     };
 
-    videoEl.addEventListener('loadstart', onLoadStart);
-    videoEl.addEventListener('loadedmetadata', onLoadedMetadata);
     videoEl.addEventListener('play', onPlay);
     videoEl.addEventListener('pause', onPause);
     videoEl.addEventListener('waiting', onWaiting);
@@ -1491,8 +1499,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     videoEl.addEventListener('error', onNativeError);
 
     return () => {
-      videoEl.removeEventListener('loadstart', onLoadStart);
-      videoEl.removeEventListener('loadedmetadata', onLoadedMetadata);
       videoEl.removeEventListener('play', onPlay);
       videoEl.removeEventListener('pause', onPause);
       videoEl.removeEventListener('waiting', onWaiting);
@@ -1720,139 +1726,249 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     ) {
       const nextEp = episodes[pendingNextIndex];
       setPendingNextIndex(null);
-      if (nextEp && onEpisodeSelect) {
+      if (nextEp) {
         toast.info(`Playing Next Episode: ${nextEp.name || nextEp.title}`);
         handleEpisodeSelect(nextEp);
       }
     }
   }, [episodes, pendingNextIndex, handleEpisodeSelect]);
 
-  const value: VideoContextType = {
-    playerRef,
-    playerContainerRef,
-    settingsMenuRef,
+  const safeReceivers = useMemo(() => receivers || [], [receivers]);
+  const noopRefresh = useCallback(() => {}, []);
+  const safeRefreshReceivers = refreshReceivers || noopRefresh;
 
-    isPlaying,
-    isPaused,
-    isBuffering,
-    isMuted,
-    volume,
-    currentTime,
-    duration,
-    bufferedEnd,
-    isFullscreen,
-    playbackRate,
+  const value: VideoContextType = useMemo(
+    () => ({
+      playerRef,
+      playerContainerRef,
+      settingsMenuRef,
 
-    qualities,
-    selectedQuality,
-    selectQuality,
-    audioTracks,
-    selectedAudioTrack,
-    selectAudioTrack,
-    captionTracks,
-    selectedCaptionTrack,
-    selectCaptionTrack,
+      isPlaying,
+      isPaused,
+      isBuffering,
+      isMuted,
+      volume,
+      currentTime,
+      duration,
+      bufferedEnd,
+      isFullscreen,
+      playbackRate,
 
-    isCastAvailable,
-    isCasting,
-    isAirPlayAvailable,
-    promptGoogleCast,
-    promptAirPlay,
+      qualities,
+      selectedQuality,
+      selectQuality,
+      audioTracks,
+      selectedAudioTrack,
+      selectAudioTrack,
+      captionTracks,
+      selectedCaptionTrack,
+      selectCaptionTrack,
 
-    controlsVisible,
-    cursorVisible,
-    copied,
-    useProxy,
-    isTooltipVisible,
-    focusedIndex,
-    showChannelList,
-    showEpisodeList,
-    seekOverlay,
-    volumeOverlay,
-    fitMode,
-    isSettingsMenuOpen,
-    activeSettingsMenu,
-    showSettingsButton,
-    showNextEpisodeButton,
+      isCastAvailable,
+      isCasting,
+      isAirPlayAvailable,
+      promptGoogleCast,
+      promptAirPlay,
 
-    currentProgram,
-    nextProgram,
-    programProgress,
-    liveTime,
-    isFavorite,
-    retryCount,
-    reloadTrigger,
-    isRecovering,
-    isTizen,
-    streamError,
+      controlsVisible,
+      cursorVisible,
+      copied,
+      useProxy,
+      isTooltipVisible,
+      focusedIndex,
+      showChannelList,
+      showEpisodeList,
+      seekOverlay,
+      volumeOverlay,
+      fitMode,
+      isSettingsMenuOpen,
+      activeSettingsMenu,
+      showSettingsButton,
+      showNextEpisodeButton,
 
-    streamUrl,
-    rawStreamUrl,
-    itemId,
-    subtitles,
-    contentType,
-    mediaId,
-    item,
-    seriesItem,
-    channelInfo,
-    previewChannelInfo,
-    epgData,
-    channels,
-    episodes,
-    initialPlaybackState,
-    channelGroups,
-    favorites,
-    recentChannels,
-    receivers: receivers || [],
-    isReceiver: isReceiver || false,
-    refreshReceivers: refreshReceivers || (() => {}),
+      currentProgram,
+      nextProgram,
+      programProgress,
+      liveTime,
+      isFavorite,
+      retryCount,
+      reloadTrigger,
+      isRecovering,
+      isTizen,
+      streamError,
 
-    togglePlay,
-    toggleMute,
-    changeVolume,
-    seekTo,
-    toggleFullscreen,
-    setPlaybackRate,
-    toggleCaptions,
+      streamUrl,
+      rawStreamUrl,
+      itemId,
+      subtitles,
+      contentType,
+      mediaId,
+      item,
+      seriesItem,
+      channelInfo,
+      previewChannelInfo,
+      epgData,
+      channels,
+      episodes,
+      initialPlaybackState,
+      channelGroups,
+      favorites,
+      recentChannels,
+      receivers: safeReceivers,
+      isReceiver: isReceiver || false,
+      refreshReceivers: safeRefreshReceivers,
 
-    onBack: handleBackWithProgress,
-    saveProgress,
-    toggleFavorite,
-    onNextChannel,
-    onPrevChannel,
-    onChannelSelect,
-    onEpisodeSelect: handleEpisodeSelect,
-    onLoadMoreEpisodes,
-    playNextEpisode,
-    playPrevEpisode,
+      togglePlay,
+      toggleMute,
+      changeVolume,
+      seekTo,
+      toggleFullscreen,
+      setPlaybackRate,
+      toggleCaptions,
 
-    handleSkipButtonClick,
-    setStreamError,
-    dismissStreamError,
-    retryPlayback,
-    setControlsVisible,
-    setCursorVisible,
-    setIsTooltipVisible,
-    setFocusedIndex,
-    setShowChannelList,
-    setShowEpisodeList,
-    setShowNextEpisodeButton,
-    showControlsAndCursor,
-    cycleFitMode,
-    toggleSettingsMenu,
-    setActiveSettingsMenu,
-    setIsSettingsMenuOpen,
-    handleCopyLink,
-    setUseProxy: handleProxyToggle,
-    handleCast,
-    toggleChannelList,
-    handleVideoClick: showControlsAndCursor,
-    handleMouseMove: showControlsAndCursor,
-  };
+      onBack: handleBackWithProgress,
+      saveProgress,
+      toggleFavorite,
+      onNextChannel,
+      onPrevChannel,
+      onChannelSelect,
+      onEpisodeSelect: handleEpisodeSelect,
+      onLoadMoreEpisodes,
+      playNextEpisode,
+      playPrevEpisode,
+
+      handleSkipButtonClick,
+      setStreamError,
+      dismissStreamError,
+      retryPlayback,
+      setControlsVisible,
+      setCursorVisible,
+      setIsTooltipVisible,
+      setFocusedIndex,
+      setShowChannelList,
+      setShowEpisodeList,
+      setShowNextEpisodeButton,
+      showControlsAndCursor,
+      cycleFitMode,
+      toggleSettingsMenu,
+      setActiveSettingsMenu,
+      setIsSettingsMenuOpen,
+      handleCopyLink,
+      setUseProxy: handleProxyToggle,
+      handleCast,
+      toggleChannelList,
+      handleVideoClick: showControlsAndCursor,
+      handleMouseMove: showControlsAndCursor,
+    }),
+    [
+      isPlaying,
+      isPaused,
+      isBuffering,
+      isMuted,
+      volume,
+      currentTime,
+      duration,
+      bufferedEnd,
+      isFullscreen,
+      playbackRate,
+      qualities,
+      selectedQuality,
+      selectQuality,
+      audioTracks,
+      selectedAudioTrack,
+      selectAudioTrack,
+      captionTracks,
+      selectedCaptionTrack,
+      selectCaptionTrack,
+      isCastAvailable,
+      isCasting,
+      isAirPlayAvailable,
+      promptGoogleCast,
+      promptAirPlay,
+      controlsVisible,
+      cursorVisible,
+      copied,
+      useProxy,
+      isTooltipVisible,
+      focusedIndex,
+      showChannelList,
+      showEpisodeList,
+      seekOverlay,
+      volumeOverlay,
+      fitMode,
+      isSettingsMenuOpen,
+      activeSettingsMenu,
+      showSettingsButton,
+      showNextEpisodeButton,
+      currentProgram,
+      nextProgram,
+      programProgress,
+      liveTime,
+      isFavorite,
+      retryCount,
+      reloadTrigger,
+      isRecovering,
+      isTizen,
+      streamError,
+      streamUrl,
+      rawStreamUrl,
+      itemId,
+      subtitles,
+      contentType,
+      mediaId,
+      item,
+      seriesItem,
+      channelInfo,
+      previewChannelInfo,
+      epgData,
+      channels,
+      episodes,
+      initialPlaybackState,
+      channelGroups,
+      favorites,
+      recentChannels,
+      safeReceivers,
+      isReceiver,
+      safeRefreshReceivers,
+      togglePlay,
+      toggleMute,
+      changeVolume,
+      seekTo,
+      toggleFullscreen,
+      setPlaybackRate,
+      toggleCaptions,
+      handleBackWithProgress,
+      saveProgress,
+      toggleFavorite,
+      onNextChannel,
+      onPrevChannel,
+      onChannelSelect,
+      handleEpisodeSelect,
+      onLoadMoreEpisodes,
+      playNextEpisode,
+      playPrevEpisode,
+      handleSkipButtonClick,
+      dismissStreamError,
+      retryPlayback,
+      showControlsAndCursor,
+      cycleFitMode,
+      toggleSettingsMenu,
+      handleCopyLink,
+      handleProxyToggle,
+      handleCast,
+      toggleChannelList,
+    ]
+  );
 
   useEffect(() => {
     useVideoStore.getState().setVideoContext(value);
-  });
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      useVideoStore.getState().setVideoContext({ streamUrl: null });
+    };
+  }, []);
 
   return (
     <VideoContext.Provider value={value}>{children}</VideoContext.Provider>

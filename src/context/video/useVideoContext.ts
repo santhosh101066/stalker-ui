@@ -11,6 +11,6 @@ import { useVideoStore } from '@/stores/useVideoStore';
  */
 export const useVideoContext = (): VideoContextType => {
   const ctx = useContext(VideoContext);
-  const store = useVideoStore();
-  return ctx ?? store;
+  const store = useVideoStore((s) => (ctx ? null : s));
+  return ctx ?? (store as VideoContextType);
 };

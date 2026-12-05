@@ -128,9 +128,9 @@ export const TVControls = React.memo(() => {
           </div>
         </div>
 
-        <div className="ml-8 md:ml-16">
+        <div className="ml-2 sm:ml-8 md:ml-16">
           <div
-            className={`flex items-center justify-between rounded-sm p-0.5 px-1.5 md:p-1.5 md:px-3 ${
+            className={`flex items-center justify-between rounded-sm p-1 px-2 md:p-1.5 md:px-3 ${
               streamError
                 ? 'bg-amber-600/90 text-white shadow-sm'
                 : isRecovering
@@ -138,14 +138,14 @@ export const TVControls = React.memo(() => {
                   : 'bg-red-700 bg-opacity-80 text-white'
             }`}
           >
-            <span className="truncate text-[10px] font-semibold md:text-base">
+            <span className="truncate text-[11px] font-semibold md:text-base">
               {streamError
                 ? `STB Notice: Channel unavailable (${streamError.includes('404') ? '404' : streamError.includes('403') ? '403' : 'Signal Loss'})`
                 : isRecovering
                   ? `STB Status: Connecting to stream... (${retryCount > 0 ? `Attempt ${retryCount}` : 'Establishing signal'})`
                   : currentProgName}
             </span>
-            <span className="ml-1.5 flex-shrink-0 text-[8px] md:text-sm">
+            <span className="ml-1.5 flex-shrink-0 text-[10px] md:text-sm">
               {streamError
                 ? 'OFFLINE'
                 : isRecovering
@@ -154,13 +154,13 @@ export const TVControls = React.memo(() => {
             </span>
           </div>
 
-          <div className="flex items-center justify-between p-0.5 px-1.5 md:p-1.5 md:px-3">
-            <span className="text-[10px] text-gray-200 md:text-base">
+          <div className="flex items-center justify-between p-1 px-2 md:p-1.5 md:px-3">
+            <span className="truncate text-[11px] text-gray-200 md:text-base">
               {streamError
                 ? 'Use Ch +/- (Page Up/Down) or Channel List to switch channels'
                 : nextProgName}
             </span>
-            <span className="text-[8px] text-gray-300 md:text-sm">
+            <span className="ml-1.5 flex-shrink-0 text-[10px] text-gray-300 md:text-sm">
               {streamError ? '' : nextProgTime}
             </span>
           </div>
@@ -173,8 +173,8 @@ export const TVControls = React.memo(() => {
           />
         </div>
 
-        <div className="mt-0.5 flex items-center justify-between px-1 text-sm text-gray-200 md:mt-2">
-          <div className="flex items-center gap-1.5 md:gap-4">
+        <div className="mt-1 flex items-center justify-between px-1 text-sm text-gray-200 md:mt-2">
+          <div className="flex items-center gap-2.5 md:gap-4">
             <button
               type="button"
               data-focusable="true"
@@ -198,7 +198,7 @@ export const TVControls = React.memo(() => {
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 md:gap-4">
+          <div className="flex items-center gap-2.5 md:gap-4">
             <div className="relative flex items-center gap-1.5">
               {!isReceiver && (
                 <button
@@ -298,7 +298,7 @@ export const TVControls = React.memo(() => {
                 <MoreVertical className="h-5 w-5" />
               </button>
               {isMoreMenuOpen && (
-                <div className="more-options-menu absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-48 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-sm text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl">
+                <div className="more-options-menu absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-48 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-sm text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)]">
                   <button
                     type="button"
                     onClick={() => {

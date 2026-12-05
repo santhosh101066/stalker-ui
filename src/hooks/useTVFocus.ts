@@ -18,6 +18,72 @@ interface TVFocusProps {
   setFocusedIndex: (index: number | null) => void;
 }
 
+type SpatialDir = 'left' | 'right' | 'up' | 'down';
+
+function findSpatialNextIndex(
+  focusable: HTMLElement[],
+  currentIndex: number,
+  dir: SpatialDir
+): number | null {
+  const currentEl = focusable[currentIndex];
+  if (!currentEl) return null;
+
+  const curRect = currentEl.getBoundingClientRect();
+  if (curRect.width === 0 && curRect.height === 0) {
+    return null;
+  }
+
+  const curCx = curRect.left + curRect.width / 2;
+  const curCy = curRect.top + curRect.height / 2;
+  const rowTolerance = Math.max(12, Math.min(curRect.height, 48) * 0.55);
+
+  if (dir === 'left' || dir === 'right') {
+    let bestIdx: number | null = null;
+    let bestDx = Infinity;
+
+    for (let i = 0; i < focusable.length; i++) {
+      if (i === currentIndex) continue;
+      const r = focusable[i].getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+
+      const cy = r.top + r.height / 2;
+      if (Math.abs(cy - curCy) > rowTolerance) continue;
+
+      const cx = r.left + r.width / 2;
+      const dx = dir === 'right' ? cx - curCx : curCx - cx;
+      if (dx > 2 && dx < bestDx) {
+        bestDx = dx;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  // Up or Down: find nearest row in direction, then closest horizontally
+  const candidates: { index: number; dy: number; dx: number }[] = [];
+  for (let i = 0; i < focusable.length; i++) {
+    if (i === currentIndex) continue;
+    const r = focusable[i].getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+
+    const cy = r.top + r.height / 2;
+    const dy = dir === 'down' ? cy - curCy : curCy - cy;
+    if (dy > rowTolerance * 0.5) {
+      const cx = r.left + r.width / 2;
+      candidates.push({ index: i, dy, dx: Math.abs(cx - curCx) });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  const minDy = Math.min(...candidates.map((c) => c.dy));
+  const nearestRowCandidates = candidates.filter(
+    (c) => c.dy <= minDy + rowTolerance
+  );
+  nearestRowCandidates.sort((a, b) => a.dx - b.dx || a.dy - b.dy);
+  return nearestRowCandidates[0].index;
+}
+
 export function useTVFocus({
   streamUrl,
   items,
@@ -320,177 +386,47 @@ export function useTVFocus({
       if (currentIndex >= focusable.length) currentIndex = focusable.length - 1;
 
       switch (e.keyCode) {
-        case 37:
+        case 37: {
           e.preventDefault();
-          if (currentIndex > 0) setFocusedIndexRef.current(currentIndex - 1);
-          break;
-
-        case 39:
-          e.preventDefault();
-          if (currentIndex < focusable.length - 1) {
-            const newIndex = currentIndex + 1;
-            setFocusedIndexRef.current(newIndex);
-            checkAndFetchNextPage(newIndex, focusable.length);
+          const nextLeft = findSpatialNextIndex(focusable, currentIndex, 'left');
+          if (nextLeft !== null) {
+            setFocusedIndexRef.current(nextLeft);
           }
           break;
+        }
+
+        case 39: {
+          e.preventDefault();
+          const nextRight = findSpatialNextIndex(focusable, currentIndex, 'right');
+          if (nextRight !== null) {
+            setFocusedIndexRef.current(nextRight);
+            checkAndFetchNextPage(nextRight, focusable.length);
+          }
+          break;
+        }
 
         case 38: {
           e.preventDefault();
-          const isModalOpen =
-            !!document.querySelector('.detail-modal-container') ||
-            !!document.querySelector('[role="dialog"]');
-          const currentEl = focusable[currentIndex];
-          const isInGrid =
-            !isModalOpen && currentEl?.closest('.grid, .channel-list');
-          if (isInGrid) {
-            const parsedCols = gridColsRef.current; // cached — no reflow
-            if (currentIndex - parsedCols >= 0) {
-              const targetEl = focusable[currentIndex - parsedCols];
-              if (
-                targetEl.closest('.grid, .channel-list') ===
-                currentEl.closest('.grid, .channel-list')
-              ) {
-                setFocusedIndexRef.current(currentIndex - parsedCols);
-              } else {
-                const categoriesContainer = document.querySelector(
-                  '[data-focus-group="categories"]'
-                );
-                if (categoriesContainer) {
-                  const activeCat = categoriesContainer.querySelector(
-                    '[data-selected="true"]'
-                  ) as HTMLElement;
-                  const activeCatIdx = activeCat
-                    ? focusable.indexOf(activeCat)
-                    : -1;
-                  if (activeCatIdx !== -1) {
-                    setFocusedIndexRef.current(activeCatIdx);
-                  } else {
-                    const firstCat = categoriesContainer.querySelector(
-                      '[data-focusable="true"]'
-                    ) as HTMLElement;
-                    const firstCatIdx = firstCat
-                      ? focusable.indexOf(firstCat)
-                      : -1;
-                    setFocusedIndexRef.current(
-                      firstCatIdx !== -1
-                        ? firstCatIdx
-                        : currentIndex - parsedCols
-                    );
-                  }
-                } else {
-                  const gridEl = currentEl.closest('.grid, .channel-list');
-                  const gridFocusables = Array.from(
-                    gridEl?.querySelectorAll('[data-focusable="true"]') || []
-                  );
-                  if (gridFocusables.length > 0) {
-                    const firstGridIdx = focusable.indexOf(
-                      gridFocusables[0] as HTMLElement
-                    );
-                    setFocusedIndexRef.current(
-                      firstGridIdx > 0
-                        ? firstGridIdx - 1
-                        : currentIndex - parsedCols
-                    );
-                  } else {
-                    setFocusedIndexRef.current(currentIndex - parsedCols);
-                  }
-                }
-              }
-            } else {
-              if (currentIndex > 0)
-                setFocusedIndexRef.current(currentIndex - 1);
-            }
-          } else {
-            const container = currentEl?.closest('[data-focus-group]');
-            if (container) {
-              const groupElements = Array.from(
-                container.querySelectorAll('[data-focusable="true"]')
-              );
-              const firstInGroup = focusable.indexOf(
-                groupElements[0] as HTMLElement
-              );
-              if (firstInGroup > 0) {
-                setFocusedIndexRef.current(firstInGroup - 1);
-              } else if (currentIndex > 0) {
-                setFocusedIndexRef.current(currentIndex - 1);
-              }
-            } else if (currentIndex > 0) {
-              setFocusedIndexRef.current(currentIndex - 1);
-            }
+          const nextUp = findSpatialNextIndex(focusable, currentIndex, 'up');
+          if (nextUp !== null) {
+            setFocusedIndexRef.current(nextUp);
           }
           break;
         }
 
         case 40: {
           e.preventDefault();
+          const currentEl = focusable[currentIndex];
           const isModalOpen =
             !!document.querySelector('.detail-modal-container') ||
-            !!document.querySelector('[role="dialog"]');
-          const currentEl = focusable[currentIndex];
-          const isInGrid =
-            !isModalOpen && currentEl?.closest('.grid, .channel-list');
-          let newIndexDown = currentIndex;
-
-          if (isInGrid) {
-            const parsedCols = gridColsRef.current; // cached — no reflow
-            if (currentIndex + parsedCols < focusable.length) {
-              const targetEl = focusable[currentIndex + parsedCols];
-              if (
-                targetEl.closest('.grid, .channel-list') ===
-                currentEl.closest('.grid, .channel-list')
-              ) {
-                newIndexDown = currentIndex + parsedCols;
-                setFocusedIndexRef.current(newIndexDown);
-              } else {
-                const gridEl = currentEl.closest('.grid, .channel-list');
-                const gridFocusables = Array.from(
-                  gridEl?.querySelectorAll('[data-focusable="true"]') || []
-                );
-                if (gridFocusables.length > 0) {
-                  const lastGridIdx = focusable.indexOf(
-                    gridFocusables[gridFocusables.length - 1] as HTMLElement
-                  );
-                  if (
-                    lastGridIdx !== -1 &&
-                    lastGridIdx + 1 < focusable.length
-                  ) {
-                    newIndexDown = lastGridIdx + 1;
-                    setFocusedIndexRef.current(newIndexDown);
-                  } else {
-                    handlePageChangeRef.current(1);
-                  }
-                } else if (currentIndex < focusable.length - 1) {
-                  newIndexDown = currentIndex + 1;
-                  setFocusedIndexRef.current(newIndexDown);
-                }
-              }
-            } else {
-              handlePageChangeRef.current(1);
-            }
-          } else {
-            const container = currentEl?.closest('[data-focus-group]');
-            if (container) {
-              const groupElements = Array.from(
-                container.querySelectorAll('[data-focusable="true"]')
-              );
-              const lastInGroup = focusable.indexOf(
-                groupElements[groupElements.length - 1] as HTMLElement
-              );
-              if (lastInGroup !== -1 && lastInGroup + 1 < focusable.length) {
-                newIndexDown = lastInGroup + 1;
-                setFocusedIndexRef.current(newIndexDown);
-              } else if (currentIndex < focusable.length - 1) {
-                newIndexDown = currentIndex + 1;
-                setFocusedIndexRef.current(newIndexDown);
-              }
-            } else if (currentIndex < focusable.length - 1) {
-              newIndexDown = currentIndex + 1;
-              setFocusedIndexRef.current(newIndexDown);
-            }
-          }
-
-          if (newIndexDown !== currentIndex) {
-            checkAndFetchNextPage(newIndexDown, focusable.length);
+            !!document.querySelector('[role="dialog"]') ||
+            !!document.querySelector('.categories-modal-container');
+          const nextDown = findSpatialNextIndex(focusable, currentIndex, 'down');
+          if (nextDown !== null) {
+            setFocusedIndexRef.current(nextDown);
+            checkAndFetchNextPage(nextDown, focusable.length);
+          } else if (!isModalOpen && currentEl?.closest('.grid, .channel-list')) {
+            handlePageChangeRef.current(1);
           }
           break;
         }
@@ -619,7 +555,7 @@ export function useTVFocus({
 
       lastFocusedElRef.current = newEl || null;
       lastFocusedIndexRef.current = targetIndex;
-    }, 80); // ── Perf Fix #6: 50ms → 80ms to avoid overlapping timer cascade
+    }, 20);
 
     return () => clearTimeout(timer);
   }, [

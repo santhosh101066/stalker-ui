@@ -7,6 +7,7 @@ import EpisodeOverlay, {
   type EpisodeOverlayRef,
 } from '@/components/organisms/EpisodeOverlay';
 import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
+import { KeyboardShortcutsModal } from '@/components/molecules/KeyboardShortcutsModal';
 import { AlertCircle, RotateCcw, X } from 'lucide-react';
 import { ToastContainer } from 'react-toastify';
 import '@/components/organisms/VideoPlayerContent.css';
@@ -14,6 +15,7 @@ import '@/components/organisms/VideoPlayerContent.css';
 import { BufferingOverlay } from '@/components/molecules/BufferingOverlay';
 import { SeekOverlay } from '@/components/molecules/SeekOverlay';
 import { VolumeOverlay } from '@/components/molecules/VolumeOverlay';
+import { SubtitleOverlay } from '@/components/molecules/SubtitleOverlay';
 import { CenterControlsOverlay } from '@/components/molecules/CenterControlsOverlay';
 import { TopBar } from '@/components/organisms/TopBar';
 import { TVControls } from '@/components/organisms/TVControls';
@@ -91,6 +93,7 @@ const VideoPlayerContent: React.FC = () => {
     retryPlayback,
     setIsSettingsMenuOpen,
     subtitles,
+    selectedCaptionTrack,
     favorites,
     recentChannels,
   } = useVideoContext();
@@ -98,6 +101,7 @@ const VideoPlayerContent: React.FC = () => {
   const tvChannelListRef = useRef<TvChannelListRef>(null);
   const episodeOverlayRef = useRef<EpisodeOverlayRef>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
   const isKeyboardModeRef = useRef(false);
   const speedBannerRef = useRef<HTMLDivElement>(null);
 
@@ -214,6 +218,8 @@ const VideoPlayerContent: React.FC = () => {
       playNextEpisode,
       isReportModalOpen,
       setIsReportModalOpen,
+      isShortcutsHelpOpen,
+      setIsShortcutsHelpOpen,
       dismissStreamError,
       showNextEpisodeButton,
       setShowNextEpisodeButton,
@@ -351,26 +357,34 @@ const VideoPlayerContent: React.FC = () => {
             airplay: 'allow',
           } as any)}
         >
-          {item?.subtitles?.map((sub: any, index: number) => (
-            <track
-              key={`item-sub-${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}-${sub.url}-${index}`}
-              id={`item-${index}-${sub.langCode || sub.language || 'sub'}`}
-              src={sub.url}
-              kind="subtitles"
-              label={sub.language}
-              srcLang={sub.langCode}
-            />
-          ))}
-          {subtitles?.map((sub: any, index: number) => (
-            <track
-              key={`dynamic-sub-${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}-${sub.id}-${sub.src}-${index}`}
-              id={String(sub.id || `dyn-${index}`)}
-              src={sub.src}
-              kind="subtitles"
-              label={sub.label}
-              srcLang={sub.srclang}
-            />
-          ))}
+          {item?.subtitles?.map((sub: any, index: number) => {
+            const trackId = `item-${index}-${sub.langCode || sub.language || 'sub'}`;
+            return (
+              <track
+                key={`item-sub-${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}-${sub.url}-${index}`}
+                id={trackId}
+                src={sub.url}
+                kind="subtitles"
+                label={sub.language}
+                srcLang={sub.langCode}
+                default={selectedCaptionTrack === trackId}
+              />
+            );
+          })}
+          {subtitles?.map((sub: any, index: number) => {
+            const trackId = String(sub.id || `dyn-${index}`);
+            return (
+              <track
+                key={`dynamic-sub-${item?.id || itemId || mediaId || ''}-${rawStreamUrl || ''}-${sub.id}-${sub.src}-${index}`}
+                id={trackId}
+                src={sub.src}
+                kind="subtitles"
+                label={sub.label}
+                srcLang={sub.srclang}
+                default={selectedCaptionTrack === trackId}
+              />
+            );
+          })}
         </video>
 
         {/* Transparent Gesture & Click-to-Toggle Overlay */}
@@ -393,9 +407,11 @@ const VideoPlayerContent: React.FC = () => {
           }}
         />
 
+        {/* Custom Positioned Subtitle Overlay */}
+        <SubtitleOverlay />
+
         {/* Volume HUD Overlay (renders even when controls are hidden) */}
         <VolumeOverlay volumeOverlay={volumeOverlay} />
-
         {/* Controls Overlay */}
         <div
           className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-300 ${controlsVisible ? 'opacity-100' : 'opacity-0'} ${seekOverlay?.isLeftRight ? 'seek-bar-only' : ''}`}
@@ -472,7 +488,7 @@ const VideoPlayerContent: React.FC = () => {
 
         {/* Recovering Overlay */}
         {isRecovering && (
-          <div className="absolute inset-0 z-50 flex h-full w-full flex-col items-center justify-center bg-gray-950/90 text-white backdrop-blur-md">
+          <div className="absolute inset-0 z-50 flex h-full w-full flex-col items-center justify-center bg-gray-950/90 text-white">
             <div className="relative mb-8 h-20 w-20">
               <div className="absolute inset-0 animate-ping rounded-full bg-blue-500/20" />
               <div className="absolute inset-2 animate-pulse rounded-full bg-blue-500/30 blur-md" />
@@ -502,7 +518,7 @@ const VideoPlayerContent: React.FC = () => {
         {streamError && contentType !== 'tv' && (
           <div
             data-error-modal="true"
-            className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md"
+            className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center bg-black/90"
           >
             <div className="w-[90%] max-w-md space-y-5 rounded-2xl border border-red-900/50 bg-zinc-900/95 p-6 text-center shadow-2xl shadow-black/90">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 text-red-500 ring-1 ring-red-500/20">
@@ -588,7 +604,7 @@ const VideoPlayerContent: React.FC = () => {
                 setShowNextEpisodeButton(false);
                 playNextEpisode?.();
               }}
-              className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-black/80 px-5 py-3 font-semibold text-white shadow-lg outline-none backdrop-blur-md transition-all duration-200 hover:bg-white/20 focus:border-blue-400 focus:bg-blue-600 focus:ring-2 focus:ring-blue-500 active:scale-95"
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-black/80 px-5 py-3 font-semibold text-white shadow-lg outline-none transition-all duration-200 hover:bg-white/20 focus:border-blue-400 focus:bg-blue-600 focus:ring-2 focus:ring-blue-500 active:scale-95"
             >
               <span>Next Episode</span>
               <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24">
@@ -606,7 +622,7 @@ const VideoPlayerContent: React.FC = () => {
         <div
           ref={speedBannerRef}
           style={{ display: 'none' }}
-          className="pointer-events-none absolute left-1/2 top-10 z-[100] flex -translate-x-1/2 items-center gap-2 rounded-full border border-yellow-500/30 bg-black/80 px-4 py-2 shadow-lg backdrop-blur-sm"
+          className="pointer-events-none absolute left-1/2 top-10 z-[100] flex -translate-x-1/2 items-center gap-2 rounded-full border border-yellow-500/30 bg-black/80 px-4 py-2 shadow-lg"
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-yellow-500" />
           <span className="text-xs font-bold uppercase tracking-wider text-yellow-500">
@@ -617,7 +633,7 @@ const VideoPlayerContent: React.FC = () => {
         <BufferingOverlay />
 
         {showExitToast && (
-          <div className="pointer-events-none absolute bottom-20 left-1/2 z-[9999] -translate-x-1/2 rounded-full border border-gray-700 bg-black/95 px-6 py-3 text-white shadow-2xl backdrop-blur-md transition-all duration-300">
+          <div className="pointer-events-none absolute bottom-20 left-1/2 z-[9999] -translate-x-1/2 rounded-full border border-gray-700 bg-black/95 px-6 py-3 text-white shadow-2xl transition-all duration-300">
             <span className="text-sm font-medium tracking-wide">
               Press BACK again to exit
             </span>
@@ -632,6 +648,12 @@ const VideoPlayerContent: React.FC = () => {
           closeOnClick
           theme="dark"
           style={{ zIndex: 9999 }}
+        />
+
+        <KeyboardShortcutsModal
+          isOpen={isShortcutsHelpOpen}
+          onClose={() => setIsShortcutsHelpOpen(false)}
+          contentType={contentType}
         />
 
         <ErrorReportModal

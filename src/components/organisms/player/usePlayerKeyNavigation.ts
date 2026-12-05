@@ -45,6 +45,8 @@ interface UsePlayerKeyNavigationProps {
   playNextEpisode?: () => void;
   isReportModalOpen: boolean;
   setIsReportModalOpen: (open: boolean) => void;
+  isShortcutsHelpOpen: boolean;
+  setIsShortcutsHelpOpen: React.Dispatch<React.SetStateAction<boolean>>;
   dismissStreamError: () => void;
   showNextEpisodeButton: boolean;
   setShowNextEpisodeButton: (show: boolean) => void;
@@ -87,6 +89,8 @@ export function usePlayerKeyNavigation({
   playNextEpisode,
   isReportModalOpen,
   setIsReportModalOpen,
+  isShortcutsHelpOpen,
+  setIsShortcutsHelpOpen,
   dismissStreamError,
   showNextEpisodeButton,
   setShowNextEpisodeButton,
@@ -467,6 +471,12 @@ export function usePlayerKeyNavigation({
           toggleCaptions();
           return;
         }
+        if (e.key === '?') {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsShortcutsHelpOpen((prev) => !prev);
+          return;
+        }
         if (e.key === '>' || e.key === '<') {
           e.preventDefault();
           e.stopPropagation();
@@ -554,6 +564,10 @@ export function usePlayerKeyNavigation({
           e.preventDefault();
           e.stopPropagation();
 
+          if (isShortcutsHelpOpen) {
+            setIsShortcutsHelpOpen(false);
+            return;
+          }
           if (isReportModalOpen) {
             setIsReportModalOpen(false);
             return;
@@ -637,6 +651,8 @@ export function usePlayerKeyNavigation({
     setShowNextEpisodeButton,
     isReportModalOpen,
     setIsReportModalOpen,
+    isShortcutsHelpOpen,
+    setIsShortcutsHelpOpen,
     dismissStreamError,
     streamError,
     seekOverlay,
