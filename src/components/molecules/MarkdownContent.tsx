@@ -6,7 +6,8 @@ interface MarkdownContentProps {
 
 function renderInline(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  const regex = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+  const regex =
+    /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<>)]+|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -33,6 +34,34 @@ function renderInline(text: string): React.ReactNode[] {
       } else {
         nodes.push(token);
       }
+    } else if (
+      (token.startsWith('<http://') || token.startsWith('<https://')) &&
+      token.endsWith('>')
+    ) {
+      const url = token.slice(1, -1);
+      nodes.push(
+        <a
+          key={key++}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="break-all text-indigo-300 underline decoration-indigo-400/50 hover:text-indigo-200"
+        >
+          {url}
+        </a>
+      );
+    } else if (token.startsWith('http://') || token.startsWith('https://')) {
+      nodes.push(
+        <a
+          key={key++}
+          href={token}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="break-all text-indigo-300 underline decoration-indigo-400/50 hover:text-indigo-200"
+        >
+          {token}
+        </a>
+      );
     } else if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
         <strong key={key++} className="font-semibold text-white">
