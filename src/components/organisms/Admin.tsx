@@ -1287,9 +1287,6 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                           setCatalogSyncTriggering(true);
                           try {
                             await refreshAutoCarousel();
-                            toast.info(
-                              'AI Carousel refresh started in background'
-                            );
                           } catch {
                             toast.error('Failed to refresh AI carousel');
                           } finally {

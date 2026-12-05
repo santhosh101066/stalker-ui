@@ -279,26 +279,27 @@ export const NotificationBell: React.FC = () => {
       </button>
 
       {open && (
-        <div className="fixed right-3 top-14 z-50 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-white/10 bg-[#12141e] shadow-2xl shadow-black/70 sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-88">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-white">
+        <div className="fixed right-3 top-14 z-50 w-[min(24.5rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-white/15 bg-[#0d1019]/95 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/5 backdrop-blur-xl sm:absolute sm:right-0 sm:top-full sm:mt-3 sm:w-[24.5rem]">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[0.02] px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)]" />
+              <span className="whitespace-nowrap text-xs font-bold tracking-wide text-white">
                 Notifications
               </span>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold leading-tight text-rose-300">
                   {unreadCount} new
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {unreadCount > 0 && (
                 <button
                   type="button"
                   onClick={handleMarkAllRead}
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-400 transition-colors hover:bg-blue-500/10 hover:text-blue-300"
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-300 transition-colors hover:bg-blue-500/20 hover:text-blue-200"
                 >
-                  <CheckCheck className="h-3.5 w-3.5" />
+                  <CheckCheck className="h-3 w-3 shrink-0" />
                   <span>Mark read</span>
                 </button>
               )}
@@ -306,24 +307,32 @@ export const NotificationBell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleClearAll}
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                  className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-gray-300 transition-colors hover:border-red-500/30 hover:bg-red-500/15 hover:text-red-300"
                   title="Clear all notifications"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3 w-3 shrink-0" />
                   <span>Clear all</span>
                 </button>
               )}
             </div>
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
+          <div className="max-h-96 space-y-2 overflow-y-auto p-2.5">
             {loading && items.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-gray-400">
+              <div className="px-4 py-10 text-center text-xs text-gray-400">
                 Loading notifications...
               </div>
             ) : items.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-gray-500">
-                No notifications yet.
+              <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
+                <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-gray-400">
+                  <Bell className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-semibold text-gray-200">
+                  You&apos;re all caught up
+                </p>
+                <p className="mt-0.5 text-[11px] text-gray-500">
+                  New catalog updates and alerts will pop up here.
+                </p>
               </div>
             ) : (
               items.map((item) => {
@@ -341,14 +350,16 @@ export const NotificationBell: React.FC = () => {
                         handleNotificationClick(item);
                       }
                     }}
-                    className={`group flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-white/5 ${
-                      !item.isRead ? 'bg-blue-500/[0.06]' : ''
+                    className={`group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all duration-150 hover:-translate-y-[1px] hover:border-white/20 hover:shadow-lg ${
+                      !item.isRead
+                        ? 'border-blue-500/25 bg-gradient-to-r from-blue-500/[0.12] via-[#151929] to-[#131724] shadow-sm'
+                        : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
                     }`}
                   >
                     <div
-                      className={`mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl border ${badge.className}`}
+                      className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border shadow-inner ${badge.className}`}
                     >
-                      <Icon className="h-3.5 w-3.5" />
+                      <Icon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
@@ -359,22 +370,22 @@ export const NotificationBell: React.FC = () => {
                         >
                           {item.title}
                         </p>
-                        <span className="flex-shrink-0 text-[10px] text-gray-500">
+                        <span className="flex-shrink-0 text-[10px] font-medium text-gray-400">
                           {formatRelativeTime(item.createdAt)}
                         </span>
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-gray-400">
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-400">
                         {item.message}
                       </p>
                     </div>
                     <div className="flex flex-shrink-0 items-center gap-1.5 pt-0.5">
                       {!item.isRead && (
-                        <span className="h-2 w-2 rounded-full bg-blue-400" />
+                        <span className="h-2 w-2 rounded-full bg-blue-400 shadow-[0_0_6px_rgba(96,165,250,0.9)]" />
                       )}
                       <button
                         type="button"
                         onClick={(e) => handleDismiss(item, e)}
-                        className="rounded-md p-1 text-gray-500 opacity-70 transition-colors hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                        className="rounded-lg p-1 text-gray-500 opacity-60 transition-colors hover:bg-white/10 hover:text-white group-hover:opacity-100"
                         aria-label="Dismiss notification"
                         title="Dismiss"
                       >
