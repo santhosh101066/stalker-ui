@@ -1250,7 +1250,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       return;
     }
 
-    if (videoEl.currentTime / videoEl.duration >= 0.9) return;
+    if (videoEl.currentTime / videoEl.duration >= 0.97) return;
 
     const targetKeyId =
       itemId && itemId !== resolvedMediaId ? itemId : resolvedMediaId;
@@ -1326,15 +1326,25 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
   useEffect(() => {
     if (contentType === 'tv') return;
-    const interval = setInterval(() => saveProgressRef.current(), 30000);
-    const handleUnload = () => saveProgressRef.current();
-    window.addEventListener('beforeunload', handleUnload);
+    const interval = setInterval(() => saveProgressRef.current(), 10000);
+    const handleSaveNow = () => saveProgressRef.current();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') saveProgressRef.current();
+    };
+    const videoEl = playerRef.current;
+    videoEl?.addEventListener('pause', handleSaveNow);
+    videoEl?.addEventListener('seeked', handleSaveNow);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleSaveNow);
     return () => {
       clearInterval(interval);
-      window.removeEventListener('beforeunload', handleUnload);
+      videoEl?.removeEventListener('pause', handleSaveNow);
+      videoEl?.removeEventListener('seeked', handleSaveNow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleSaveNow);
       saveProgressRef.current();
     };
-  }, [contentType]);
+  }, [contentType, streamUrl]);
 
   const handleBackWithProgress = useCallback(() => {
     saveProgressRef.current?.();
