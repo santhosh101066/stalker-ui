@@ -10,9 +10,6 @@ import {
   MoreVertical,
 } from 'lucide-react';
 
-// --- Vidstack Native Hooks ---
-import { useMediaState, useMediaRemote } from '@vidstack/react';
-
 import {
   PlayIcon,
   PauseIcon,
@@ -38,7 +35,6 @@ const formatTimestamp = (timestamp: number): string => {
 };
 
 export const TVControls = React.memo(() => {
-  // 1. App-Specific State (From Context)
   const {
     channelInfo,
     previewChannelInfo,
@@ -64,6 +60,13 @@ export const TVControls = React.memo(() => {
     streamError,
     isRecovering,
     retryCount,
+    isPaused,
+    isMuted,
+    volume,
+    isFullscreen,
+    togglePlay,
+    toggleMute,
+    toggleFullscreen,
   } = useVideoContext();
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -74,14 +77,7 @@ export const TVControls = React.memo(() => {
     }
   }, [controlsVisible]);
 
-  // 2. Video-Specific State (From Vidstack Native Hooks)
-  const remote = useMediaRemote(); // Used to send commands to the player
-  const isPaused = useMediaState('paused');
   const isPlaying = !isPaused;
-  const isMuted = useMediaState('muted');
-  const volume = useMediaState('volume');
-  const isFullscreen = useMediaState('fullscreen');
-
   const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
   const activeChannel = previewChannelInfo || channelInfo;
 
@@ -107,7 +103,9 @@ export const TVControls = React.memo(() => {
     : '...';
 
   return (
-    <div className={`${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute bottom-1 left-1 right-1 p-1 text-white md:bottom-4 md:left-4 md:right-4 md:p-2.5`}>
+    <div
+      className={`${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute bottom-1 left-1 right-1 p-1 text-white md:bottom-4 md:left-4 md:right-4 md:p-2.5`}
+    >
       <div className="rounded-lg border border-gray-700/80 bg-gray-800 bg-opacity-60 p-1 shadow-2xl md:p-2.5">
         <div className="mb-0.5 flex items-center justify-between md:mb-2">
           <div className="flex min-w-0 items-center">
@@ -136,7 +134,7 @@ export const TVControls = React.memo(() => {
               streamError
                 ? 'bg-amber-600/90 text-white shadow-sm'
                 : isRecovering
-                  ? 'bg-blue-600/90 text-white animate-pulse'
+                  ? 'animate-pulse bg-blue-600/90 text-white'
                   : 'bg-red-700 bg-opacity-80 text-white'
             }`}
           >
@@ -148,7 +146,11 @@ export const TVControls = React.memo(() => {
                   : currentProgName}
             </span>
             <span className="ml-1.5 flex-shrink-0 text-[8px] md:text-sm">
-              {streamError ? 'OFFLINE' : isRecovering ? 'CONNECTING' : currentProgTime}
+              {streamError
+                ? 'OFFLINE'
+                : isRecovering
+                  ? 'CONNECTING'
+                  : currentProgTime}
             </span>
           </div>
 
@@ -173,11 +175,11 @@ export const TVControls = React.memo(() => {
 
         <div className="mt-0.5 flex items-center justify-between px-1 text-sm text-gray-200 md:mt-2">
           <div className="flex items-center gap-1.5 md:gap-4">
-            {/* Vidstack Remote actions mapped here */}
             <button
+              type="button"
               data-focusable="true"
               data-control="play-pause"
-              onClick={() => (isPaused ? remote.play() : remote.pause())}
+              onClick={togglePlay}
               className="text-white hover:text-blue-400"
             >
               {isPlaying ? (
@@ -187,6 +189,7 @@ export const TVControls = React.memo(() => {
               )}
             </button>
             <button
+              type="button"
               data-focusable="true"
               onClick={onToggleChannelList}
               className="text-white hover:text-blue-400"
@@ -199,6 +202,7 @@ export const TVControls = React.memo(() => {
             <div className="relative flex items-center gap-1.5">
               {!isReceiver && (
                 <button
+                  type="button"
                   data-focusable="true"
                   data-control="cast-button"
                   title="Cast"
@@ -218,6 +222,7 @@ export const TVControls = React.memo(() => {
               )}
               <div className="settings-menu-container relative flex items-center justify-center">
                 <button
+                  type="button"
                   data-focusable="true"
                   data-control="settings-menu"
                   title="Settings"
@@ -238,6 +243,7 @@ export const TVControls = React.memo(() => {
             </div>
 
             <button
+              type="button"
               data-focusable="true"
               onClick={() => onToggleFavorite(activeChannel)}
               className="text-white hover:text-yellow-400"
@@ -252,8 +258,9 @@ export const TVControls = React.memo(() => {
             {!isTizen && (
               <>
                 <button
+                  type="button"
                   data-focusable="true"
-                  onClick={() => remote.toggleMuted()}
+                  onClick={toggleMute}
                   className="text-white hover:text-blue-400"
                 >
                   {isMuted || volume === 0 ? (
@@ -263,8 +270,10 @@ export const TVControls = React.memo(() => {
                   )}
                 </button>
                 <button
+                  type="button"
                   data-focusable="true"
-                  onClick={() => remote.toggleFullscreen()}
+                  data-control="fullscreen"
+                  onClick={toggleFullscreen}
                   className="text-white hover:text-blue-400"
                 >
                   {isFullscreen ? (
@@ -279,6 +288,9 @@ export const TVControls = React.memo(() => {
             {/* Mobile More Options Button */}
             <div className="relative flex items-center justify-center md:hidden">
               <button
+                type="button"
+                data-focusable="true"
+                data-control="more-options"
                 onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
                 className="p-1.5 text-white transition-colors hover:text-blue-400"
                 title="More Options"
@@ -288,6 +300,7 @@ export const TVControls = React.memo(() => {
               {isMoreMenuOpen && (
                 <div className="more-options-menu absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-48 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-sm text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl">
                   <button
+                    type="button"
                     onClick={() => {
                       setUseProxy(!useProxy);
                       setIsMoreMenuOpen(false);
@@ -303,9 +316,8 @@ export const TVControls = React.memo(() => {
                   </button>
 
                   <button
-                    onClick={() => {
-                      onCycleFitMode();
-                    }}
+                    type="button"
+                    onClick={onCycleFitMode}
                     className="flex items-center space-x-3 rounded px-3 py-2 transition-colors hover:bg-white/10"
                   >
                     {fitMode === 'contain' && (
@@ -322,6 +334,7 @@ export const TVControls = React.memo(() => {
 
                   {!isReceiver && (
                     <button
+                      type="button"
                       onClick={() => {
                         refreshReceivers();
                         onSetIsSettingsMenuOpen(true);
@@ -336,6 +349,7 @@ export const TVControls = React.memo(() => {
                   )}
 
                   <button
+                    type="button"
                     onClick={() => {
                       onSetIsSettingsMenuOpen(true);
                       onActiveSettingsMenuChange('main');

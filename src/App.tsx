@@ -368,12 +368,13 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       {streamUrl ? (
         (() => {
           const isSeriesPlayback = Boolean(
-            currentItem?.is_episode ||
-            currentItem?.series_number !== undefined ||
-            (currentItem as any)?.season_id !== undefined ||
-            (currentItem as any)?.series_id !== undefined ||
-            currentSeriesItem !== null ||
-            contentType === 'series'
+            !currentItem?.is_playable_movie &&
+              (contentType === 'series' ||
+                currentSeriesItem !== null ||
+                context.movieId !== null ||
+                currentItem?.is_episode == 1 ||
+                (currentItem as any)?.season_id !== undefined ||
+                (currentItem as any)?.series_id !== undefined)
           );
           const effectiveContentType =
             contentType === 'tv'

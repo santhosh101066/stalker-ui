@@ -164,13 +164,13 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
         {showCloseButton && (
           <button
             onClick={onBack}
-            className="absolute right-6 top-4 z-50 rounded-full p-2 text-gray-400 outline-none transition-transform hover:scale-110 hover:text-white focus:scale-110 focus:bg-white/10 focus:text-white"
+            className="absolute right-4 top-4 z-50 rounded-full p-1.5 text-gray-400 outline-none transition-transform hover:scale-105 hover:text-white focus:bg-white/10 focus:text-white"
             aria-label="Close"
             data-focusable="true"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-7 w-7"
+              className="h-5 w-5"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"

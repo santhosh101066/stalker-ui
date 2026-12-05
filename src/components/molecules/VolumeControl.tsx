@@ -1,40 +1,40 @@
 import React from 'react';
-import { VolumeMutedIcon, VolumeUpIcon } from '@/components/atoms/Icons';
-import { useMediaRemote, useMediaState } from '@vidstack/react';
+import { useVideoContext } from '@/context/video';
+import { VolumeUpIcon, VolumeMutedIcon } from '@/components/atoms/Icons';
 
 export const VolumeControl = React.memo(() => {
-  const volume = useMediaState('volume');
-  const isMuted = useMediaState('muted');
-  const remote = useMediaRemote();
+  const { volume, isMuted, toggleMute, changeVolume } = useVideoContext();
 
-  const isActuallyMuted = isMuted || volume === 0;
+  const effectiveVolume = isMuted ? 0 : volume;
 
   return (
-    <div className="group/volume flex items-center">
+    <div className="group/vol flex items-center space-x-2">
       <button
-        onClick={() => remote.toggleMuted()}
-        className="text-white transition-colors hover:text-blue-400 focus:outline-none"
-        title={isActuallyMuted ? 'Unmute' : 'Mute'}
+        type="button"
+        data-focusable="true"
+        data-control="mute"
+        onClick={toggleMute}
+        className="text-white transition-colors hover:text-blue-400"
+        title={isMuted || effectiveVolume === 0 ? 'Unmute (M)' : 'Mute (M)'}
+        aria-label={isMuted || effectiveVolume === 0 ? 'Unmute' : 'Mute'}
       >
-        {isActuallyMuted ? (
+        {isMuted || effectiveVolume === 0 ? (
           <VolumeMutedIcon className="h-5 w-5 md:h-7 md:w-7" />
         ) : (
           <VolumeUpIcon className="h-5 w-5 md:h-7 md:w-7" />
         )}
       </button>
 
-      <div className="ml-2 hidden h-8 w-0 items-center overflow-hidden px-0 transition-all duration-300 ease-in-out group-hover/volume:w-28 md:flex">
-        <input
-          data-control="volume"
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          value={isActuallyMuted ? 0 : volume}
-          onChange={(e) => remote.changeVolume(parseFloat(e.target.value))}
-          className="h-1 w-24 cursor-pointer accent-blue-500"
-        />
-      </div>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={effectiveVolume}
+        onChange={(e) => changeVolume(parseFloat(e.target.value))}
+        className="h-1.5 w-0 cursor-pointer accent-blue-500 opacity-0 transition-all duration-200 group-hover/vol:w-20 group-hover/vol:opacity-100 md:w-20 md:opacity-100"
+        aria-label="Volume"
+      />
     </div>
   );
 });

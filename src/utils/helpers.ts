@@ -28,7 +28,9 @@ export const getClientDeviceType = (): 'tv' | 'mobile' | 'desktop' => {
 
   const ua = navigator.userAgent.toLowerCase();
   if (
-    /smart-tv|smarttv|tizen|webos|appletv|googletv|android tv|crkey|roku/i.test(ua)
+    /smart-tv|smarttv|tizen|webos|appletv|googletv|android tv|crkey|roku|aftb|aftt|aftm|afts|firetv|silk|bravia|netcast|viera|hisense|philips|hbbtv|ce-html/i.test(
+      ua
+    )
   ) {
     return 'tv';
   }
@@ -42,3 +44,5 @@ export const getClientDeviceType = (): 'tv' | 'mobile' | 'desktop' => {
 
   return 'desktop';
 };
+
+export const isTVDevice = (): boolean => getClientDeviceType() === 'tv';

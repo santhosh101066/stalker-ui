@@ -1,17 +1,84 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
-import type { MediaProviderAdapter } from '@vidstack/react';
+
+export interface QualityOption {
+  id: number; // -1 for Auto
+  label: string;
+  height: number;
+  bitrate: number;
+}
+
+export interface AudioOption {
+  id: number;
+  label: string;
+  lang?: string;
+}
+
+export interface CaptionOption {
+  id: string; // 'off' or track id
+  label: string;
+  lang?: string;
+  src?: string;
+}
+
+export interface VolumeOverlayData {
+  visible: boolean;
+  volume: number;
+  isMuted: boolean;
+}
+
+export type SettingsMenuTab =
+  | 'main'
+  | 'quality'
+  | 'audio'
+  | 'subtitles'
+  | 'subtitles_style'
+  | 'subtitles_size'
+  | 'subtitles_color'
+  | 'subtitles_bg'
+  | 'speed'
+  | 'cast'
+  | 'advanced';
 
 export interface VideoContextType {
   // --- Refs ---
-  playerRef: RefObject<any>;
+  playerRef: RefObject<HTMLVideoElement | null>;
   playerContainerRef: RefObject<HTMLDivElement | null>;
   settingsMenuRef: RefObject<HTMLDivElement | null>;
 
-  useProxy: boolean;
+  // --- Playback State (Native <video> + hls.js) ---
+  isPlaying: boolean;
+  isPaused: boolean;
+  isBuffering: boolean;
+  isMuted: boolean;
+  volume: number;
+  currentTime: number;
+  duration: number;
+  bufferedEnd: number;
+  isFullscreen: boolean;
+  playbackRate: number;
+
+  // --- Track & Quality Options ---
+  qualities: QualityOption[];
+  selectedQuality: number;
+  selectQuality: (levelId: number) => void;
+  audioTracks: AudioOption[];
+  selectedAudioTrack: number;
+  selectAudioTrack: (trackId: number) => void;
+  captionTracks: CaptionOption[];
+  selectedCaptionTrack: string;
+  selectCaptionTrack: (trackId: string) => void;
+
+  // --- Cast & AirPlay ---
+  isCastAvailable: boolean;
+  isCasting: boolean;
+  isAirPlayAvailable: boolean;
+  promptGoogleCast: () => void;
+  promptAirPlay: () => void;
 
   // --- UI States ---
+  useProxy: boolean;
   controlsVisible: boolean;
   cursorVisible: boolean;
   copied: boolean;
@@ -20,19 +87,10 @@ export interface VideoContextType {
   showChannelList: boolean;
   showEpisodeList: boolean;
   seekOverlay: SeekOverlayData | null;
+  volumeOverlay: VolumeOverlayData | null;
   fitMode: VideoFitMode;
   isSettingsMenuOpen: boolean;
-  activeSettingsMenu:
-    | 'main'
-    | 'quality'
-    | 'audio'
-    | 'subtitles'
-    | 'subtitles_style'
-    | 'subtitles_size'
-    | 'subtitles_color'
-    | 'subtitles_bg'
-    | 'cast'
-    | 'fit_mode';
+  activeSettingsMenu: SettingsMenuTab;
   showSettingsButton: boolean;
   showNextEpisodeButton: boolean;
   isTransitioningNextEpisode?: boolean;
@@ -73,7 +131,16 @@ export interface VideoContextType {
   isReceiver: boolean;
   refreshReceivers: () => void;
 
-  // --- Actions / App Functions ---
+  // --- Playback Actions ---
+  togglePlay: () => void;
+  toggleMute: () => void;
+  changeVolume: (volume: number) => void;
+  seekTo: (time: number) => void;
+  toggleFullscreen: () => void;
+  setPlaybackRate: (rate: number) => void;
+  toggleCaptions: () => void;
+
+  // --- App Actions ---
   onBack: () => void;
   saveProgress?: () => void;
   toggleFavorite: (channel: any) => void;
@@ -87,7 +154,6 @@ export interface VideoContextType {
 
   toggleSettingsMenu: () => void;
   toggleChannelList: () => void;
-
   setControlsVisible: (v: boolean) => void;
   setCursorVisible: (v: boolean) => void;
   setIsTooltipVisible: (v: boolean) => void;
@@ -97,39 +163,19 @@ export interface VideoContextType {
   setShowNextEpisodeButton: (v: boolean) => void;
   showControlsAndCursor: () => void;
   cycleFitMode: () => void;
-  setActiveSettingsMenu: (
-    menu:
-      | 'main'
-      | 'quality'
-      | 'audio'
-      | 'subtitles'
-      | 'subtitles_style'
-      | 'subtitles_size'
-      | 'subtitles_color'
-      | 'subtitles_bg'
-      | 'cast'
-  ) => void;
+  setActiveSettingsMenu: (menu: SettingsMenuTab) => void;
   setIsSettingsMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setUseProxy: (v: boolean) => void;
   handleSkipButtonClick: (seconds: number, isLeftRight?: boolean) => void;
   setStreamError: (err: string | null) => void;
   dismissStreamError: () => void;
   retryPlayback: () => void;
-
-  // --- Vidstack Native Event Handlers ---
-  handleCanPlay: () => void;
-  handleTimeUpdate: (e?: any) => void;
-  handlePause?: () => void;
-  handleError: (e: any) => void;
-  handleEnded: () => void;
   handleVideoClick: () => void;
   handleMouseMove: () => void;
-  onProviderChange: (provider: MediaProviderAdapter | null) => void;
   handleCast: (deviceId: string) => void;
   handleCopyLink: () => void;
 }
 
-// Create and export the Context
 export const VideoContext = createContext<VideoContextType | undefined>(
   undefined
 );

@@ -148,6 +148,24 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       );
     }, [channels, selectedGroup, favorites, recentChannels]);
 
+    // Performance Optimization: Virtual windowing so Tizen doesn't freeze rendering thousands of items
+    const WINDOW_SIZE = 50;
+    const startIndex = Math.max(0, focusedChannelIndex - Math.floor(WINDOW_SIZE / 2));
+    const endIndex = Math.min(filteredChannels.length, startIndex + WINDOW_SIZE);
+    const visibleChannels = useMemo(() => {
+      if (filteredChannels.length <= 60) {
+        return filteredChannels.map((item, idx) => ({ item, index: idx }));
+      }
+      return filteredChannels.slice(startIndex, endIndex).map((item, offset) => ({
+        item,
+        index: startIndex + offset,
+      }));
+    }, [filteredChannels, startIndex, endIndex]);
+
+    const ITEM_HEIGHT = 44; // approximate height per channel item
+    const topPadding = startIndex * ITEM_HEIGHT;
+    const bottomPadding = Math.max(0, (filteredChannels.length - endIndex) * ITEM_HEIGHT);
+
     const handleGroupClick = useCallback(
       (group: ChannelGroup, index: number) => {
         setSelectedGroup(group);
@@ -264,22 +282,15 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
     }, [focusedGroupIndex, focusedColumn]);
 
     useEffect(() => {
-      const timer = setTimeout(() => {
-        if (channelListRef.current) {
-          const focusedItem = channelListRef.current.querySelector(
-            `[data-channel-index="${focusedChannelIndex}"]`
-          ) as HTMLElement;
-
-          if (focusedItem) {
-            focusedItem.scrollIntoView({
-              behavior: 'instant',
-              block: 'center',
-            });
-          }
-        }
-      }, 10);
-      return () => clearTimeout(timer);
-    }, [focusedChannelIndex, filteredChannels, focusedColumn]);
+      if (channelListRef.current) {
+        const container = channelListRef.current;
+        const targetScrollTop = Math.max(
+          0,
+          focusedChannelIndex * ITEM_HEIGHT - container.clientHeight / 2 + ITEM_HEIGHT / 2
+        );
+        container.scrollTop = targetScrollTop;
+      }
+    }, [focusedChannelIndex, focusedColumn, ITEM_HEIGHT]);
 
     return (
       <div
@@ -294,13 +305,13 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
         {!isMobile && showCloseButton && (
           <button
             onClick={onBack}
-            className="absolute right-6 top-4 z-10 rounded-full p-2 text-gray-400 outline-none transition-transform hover:scale-110 hover:text-white focus:scale-110 focus:bg-white/10 focus:text-white"
+            className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-gray-400 outline-none transition-transform hover:scale-105 hover:text-white focus:bg-white/10 focus:text-white"
             aria-label="Close"
             data-focusable="true"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              className="h-8 w-8"
+              className="h-5 w-5"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -498,18 +509,20 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
                 <p className="text-lg font-medium">No channels found</p>
               </div>
             ) : (
-              filteredChannels.map((item, actualIndex) => (
-                <TvChannelListCard
-                  key={item.id || actualIndex}
-                  item={item}
-                  onClick={onChannelSelect}
-                  channelIndex={actualIndex}
-                  isFocused={
-                    focusedColumn === 'channels' &&
-                    focusedChannelIndex === actualIndex
-                  }
-                />
-              ))
+              <div style={{ paddingTop: `${topPadding}px`, paddingBottom: `${bottomPadding}px` }}>
+                {visibleChannels.map(({ item, index }) => (
+                  <TvChannelListCard
+                    key={item.id || index}
+                    item={item}
+                    onClick={onChannelSelect}
+                    channelIndex={index}
+                    isFocused={
+                      focusedColumn === 'channels' &&
+                      focusedChannelIndex === index
+                    }
+                  />
+                ))}
+              </div>
             )}
           </div>
         </div>

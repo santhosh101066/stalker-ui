@@ -1,12 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Controls,
-  PlayButton,
-  TimeSlider,
-  Time,
-  FullscreenButton,
-  useMediaState,
-} from '@vidstack/react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   PauseIcon,
   PlayIcon,
@@ -33,14 +25,12 @@ import { SettingsMenu } from '../molecules/SettingsMenu';
 import { formatTime } from '@/utils/helpers';
 
 export const VODControls = React.memo(() => {
-  const isPaused = useMediaState('paused');
-  const isFullscreen = useMediaState('fullscreen');
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragTime, setDragTime] = useState(0);
-  const currentTime = useMediaState('currentTime');
-  const duration = useMediaState('duration') || 0;
-
   const {
+    isPaused,
+    isFullscreen,
+    currentTime,
+    duration,
+    bufferedEnd,
     fitMode,
     isTizen,
     isReceiver,
@@ -59,9 +49,17 @@ export const VODControls = React.memo(() => {
     controlsVisible,
     playNextEpisode,
     playPrevEpisode,
+    togglePlay,
+    toggleFullscreen,
+    seekTo,
   } = useVideoContext();
 
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const [hoverPercent, setHoverPercent] = useState(0);
+  const [dragPercent, setDragPercent] = useState(0);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!controlsVisible) {
@@ -69,8 +67,62 @@ export const VODControls = React.memo(() => {
     }
   }, [controlsVisible]);
 
-  const showTooltip = seekOverlay !== null || isDragging;
-  const tooltipText = seekOverlay ? seekOverlay.time : formatTime(dragTime);
+  const computeRatioFromClientX = (clientX: number) => {
+    const rect = barRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (duration <= 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const ratio = computeRatioFromClientX(e.clientX);
+    setIsDragging(true);
+    setDragPercent(ratio * 100);
+    seekTo(ratio * duration);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (duration <= 0) return;
+    const ratio = computeRatioFromClientX(e.clientX);
+    setHoverPercent(ratio * 100);
+    setHoverTime(ratio * duration);
+    if (isDragging) {
+      setDragPercent(ratio * 100);
+      seekTo(ratio * duration);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const playedPercent =
+    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const bufferedPercent =
+    duration > 0 ? Math.min(100, Math.max(0, (bufferedEnd / duration) * 100)) : 0;
+  const fillPercent = isDragging ? dragPercent : playedPercent;
+
+  const showTooltip = seekOverlay !== null || isDragging || hoverTime !== null;
+  const tooltipText = seekOverlay
+    ? seekOverlay.time
+    : isDragging
+      ? formatTime((dragPercent / 100) * duration)
+      : hoverTime !== null
+        ? formatTime(hoverTime)
+        : '';
+  const tooltipLeft = seekOverlay
+    ? `${fillPercent}%`
+    : isDragging
+      ? `${dragPercent}%`
+      : `${hoverPercent}%`;
 
   return (
     <div
@@ -80,68 +132,78 @@ export const VODControls = React.memo(() => {
           'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.8) 50%, rgba(0,0,0,0) 100%)',
       }}
     >
-      <Controls.Group className="w-full">
-        {/* Added focusable and seekbar control */}
+      <div className="w-full">
+        {/* Custom Native Seekbar */}
         <div
+          ref={barRef}
           data-focusable="true"
           data-control="seekbar"
-          className="group relative flex h-4 w-full cursor-pointer items-center md:h-6"
+          role="slider"
+          aria-label="Seek"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(duration)}
+          aria-valuenow={Math.round(currentTime)}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={() => {
+            setHoverTime(null);
+            if (!isDragging) setIsDragging(false);
+          }}
+          className="group relative flex h-5 w-full cursor-pointer touch-none items-center md:h-6"
         >
-          <TimeSlider.Root
-            className="relative h-1.5 w-full md:h-2"
-            tabIndex={-1} // <-- The Magic Wand: This prevents Vidstack from taking native keyboard focus!
-            onDragStart={() => {
-              setIsDragging(true);
-              setDragTime(currentTime || 0);
-            }}
-            onDragEnd={() => setIsDragging(false)}
-            onDragValueChange={(val) => setDragTime((val / 100) * duration)}
-          >
-            <TimeSlider.Track className="absolute h-full w-full rounded-sm bg-white/30" />
-            <TimeSlider.Progress
-              className="absolute h-full rounded-sm bg-white/50"
-              style={{ width: 'var(--slider-progress)' }}
+          <div className="relative h-1.5 w-full rounded-sm bg-white/30 transition-[height] group-hover:h-2 md:h-2">
+            {/* Buffered */}
+            <div
+              className="absolute left-0 top-0 h-full rounded-sm bg-white/45"
+              style={{ width: `${bufferedPercent}%` }}
             />
-            <TimeSlider.TrackFill
-              className="absolute h-full rounded-sm bg-blue-500"
-              style={{ width: 'var(--slider-fill)' }}
+            {/* Played Fill */}
+            <div
+              className="absolute left-0 top-0 h-full rounded-sm bg-blue-500"
+              style={{ width: `${fillPercent}%` }}
             />
 
-            {/* Custom seek/drag preview tooltip */}
-            {showTooltip && (
+            {/* Tooltip */}
+            {showTooltip && tooltipText && (
               <div
                 className="pointer-events-none absolute bottom-full mb-3 -translate-x-1/2 rounded bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow-md after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-blue-600"
-                style={{ left: 'var(--slider-fill)' }}
+                style={{ left: tooltipLeft }}
               >
                 {tooltipText}
               </div>
             )}
 
-            {/* Added 'group-[.focused]:opacity-100' so the blue thumb appears when your TV remote highlights the timeline! */}
-            <TimeSlider.Thumb
+            {/* Thumb */}
+            <div
               className="absolute top-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full bg-blue-500 opacity-0 transition-opacity group-hover:opacity-100 group-[.focused]:scale-125 group-[.focused]:opacity-100"
-              style={{ left: 'var(--slider-fill)' }}
+              style={{ left: `${fillPercent}%` }}
             />
-          </TimeSlider.Root>
+          </div>
         </div>
 
+        {/* Bottom Controls Row */}
         <div className="vod-controls-buttons-row mt-3 flex items-center justify-between text-white md:mt-5">
-          <div className="pointer-event-none flex items-center space-x-4 md:space-x-8">
-            <PlayButton
+          <div className="flex items-center space-x-4 md:space-x-8">
+            <button
+              type="button"
               data-focusable="true"
               data-control="play-pause"
+              onClick={togglePlay}
               className="text-white transition-colors hover:text-blue-400"
+              title={isPaused ? 'Play (Space)' : 'Pause (Space)'}
             >
               {isPaused ? (
                 <PlayIcon className="h-5 w-5 md:h-7 md:w-7" />
               ) : (
                 <PauseIcon className="h-5 w-5 md:h-7 md:w-7" />
               )}
-            </PlayButton>
+            </button>
 
             <div className="flex items-center space-x-3 md:space-x-5">
               {episodes && episodes.length > 0 && (
                 <button
+                  type="button"
                   data-focusable="true"
                   onClick={playPrevEpisode}
                   className="flex items-center justify-center text-white transition-transform hover:scale-110 hover:text-blue-400"
@@ -152,23 +214,28 @@ export const VODControls = React.memo(() => {
               )}
 
               <button
+                type="button"
                 data-focusable="true"
                 onClick={() => handleSkipButtonClick(-10)}
                 className="flex items-center justify-center text-white transition-transform hover:scale-110 hover:text-blue-400"
+                title="Rewind 10s (J / Left)"
               >
                 <RewindIcon className="h-5 w-5 md:h-7 md:w-7" />
               </button>
 
               <button
+                type="button"
                 data-focusable="true"
                 onClick={() => handleSkipButtonClick(10)}
                 className="flex items-center justify-center text-white transition-transform hover:scale-110 hover:text-blue-400"
+                title="Forward 10s (L / Right)"
               >
                 <FastForwardIcon className="h-5 w-5 md:h-7 md:w-7" />
               </button>
 
               {episodes && episodes.length > 0 && (
                 <button
+                  type="button"
                   data-focusable="true"
                   onClick={playNextEpisode}
                   className="flex items-center justify-center text-white transition-transform hover:scale-110 hover:text-blue-400"
@@ -180,25 +247,22 @@ export const VODControls = React.memo(() => {
             </div>
 
             {!isTizen && (
-              <div
-                // data-focusable="true"
-                className="flex items-center space-x-2 [&_svg]:!h-5 [&_svg]:!w-5 md:[&_svg]:!h-7 md:[&_svg]:!w-7"
-              >
-                {/* Ensure your VolumeControl internally handles its focus if needed */}
+              <div className="flex items-center space-x-2 [&_svg]:!h-5 [&_svg]:!w-5 md:[&_svg]:!h-7 md:[&_svg]:!w-7">
                 <VolumeControl />
               </div>
             )}
 
             <div className="flex items-center space-x-1 font-mono text-xs text-gray-300 md:text-sm">
-              <Time type="current" />
+              <span>{formatTime(currentTime)}</span>
               <span>/</span>
-              <Time type="duration" />
+              <span>{formatTime(duration)}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-5 md:gap-8">
             {!isReceiver && (
               <button
+                type="button"
                 data-focusable="true"
                 data-control="cast-button"
                 onClick={() => {
@@ -216,8 +280,10 @@ export const VODControls = React.memo(() => {
                 <FaChromecast className="h-5 w-5 md:h-6 md:w-6" />
               </button>
             )}
+
             {episodes && episodes.length > 0 && (
               <button
+                type="button"
                 data-focusable="true"
                 data-control="episodes-button"
                 onClick={() => setShowEpisodeList(true)}
@@ -227,8 +293,10 @@ export const VODControls = React.memo(() => {
                 <ListVideo className="h-5 w-5 md:h-6 md:w-6" />
               </button>
             )}
+
             <div className="settings-menu-container relative flex items-center justify-center">
               <button
+                type="button"
                 data-focusable="true"
                 data-control="settings-menu"
                 title="Settings"
@@ -248,23 +316,28 @@ export const VODControls = React.memo(() => {
             </div>
 
             {!isTizen && (
-              <FullscreenButton
+              <button
+                type="button"
                 data-focusable="true"
                 data-control="fullscreen"
+                onClick={toggleFullscreen}
                 className="text-white hover:text-blue-400"
-                title="Fullscreen"
+                title="Fullscreen (F)"
               >
                 {isFullscreen ? (
                   <MinimizeIcon className="h-5 w-5 md:h-6 md:w-6" />
                 ) : (
                   <MaximizeIcon className="h-5 w-5 md:h-6 md:w-6" />
                 )}
-              </FullscreenButton>
+              </button>
             )}
 
             {/* Mobile More Options Button */}
             <div className="relative flex items-center justify-center md:hidden">
               <button
+                type="button"
+                data-focusable="true"
+                data-control="more-options"
                 onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
                 className="p-1.5 text-white transition-colors hover:text-blue-400"
                 title="More Options"
@@ -274,6 +347,7 @@ export const VODControls = React.memo(() => {
               {isMoreMenuOpen && (
                 <div className="more-options-menu absolute bottom-[calc(100%+12px)] right-0 z-50 flex w-48 origin-bottom-right flex-col rounded-xl border border-gray-600/40 bg-gray-900/95 p-2 text-sm text-gray-100 shadow-[0_-10px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl">
                   <button
+                    type="button"
                     onClick={() => {
                       setUseProxy(!useProxy);
                       setIsMoreMenuOpen(false);
@@ -290,6 +364,7 @@ export const VODControls = React.memo(() => {
 
                   {!isReceiver && (
                     <button
+                      type="button"
                       onClick={() => {
                         refreshReceivers();
                         setIsSettingsMenuOpen(true);
@@ -305,6 +380,7 @@ export const VODControls = React.memo(() => {
 
                   {episodes && episodes.length > 0 && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowEpisodeList(true);
                         setIsMoreMenuOpen(false);
@@ -317,6 +393,7 @@ export const VODControls = React.memo(() => {
                   )}
 
                   <button
+                    type="button"
                     onClick={() => {
                       setIsSettingsMenuOpen(true);
                       onActiveSettingsMenuChange('main');
@@ -329,9 +406,8 @@ export const VODControls = React.memo(() => {
                   </button>
 
                   <button
-                    onClick={() => {
-                      onCycleFitMode();
-                    }}
+                    type="button"
+                    onClick={onCycleFitMode}
                     className="flex items-center space-x-3 rounded px-3 py-2 transition-colors hover:bg-white/10"
                   >
                     {fitMode === 'contain' && (
@@ -350,7 +426,7 @@ export const VODControls = React.memo(() => {
             </div>
           </div>
         </div>
-      </Controls.Group>
+      </div>
     </div>
   );
 });

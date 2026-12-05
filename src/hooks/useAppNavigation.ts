@@ -102,6 +102,16 @@ export function useAppNavigation(
 
   const openPlayer = useCallback(
     (item: MediaItem, raw: string, proxied: string, resumeTime?: number) => {
+      console.log('[PlayerDebug] openPlayer:', {
+        id: item.id,
+        name: item.name || item.title,
+        is_series: item.is_series,
+        is_episode: item.is_episode,
+        is_playable_movie: item.is_playable_movie,
+        raw,
+        proxied,
+        resumeTime,
+      });
       setCurrentItem(item);
       setRawStreamUrl(raw);
       setStreamUrl(proxied);
@@ -184,7 +194,9 @@ export function useAppNavigation(
           item.series_number !== undefined ||
           (item as any).season_id !== undefined ||
           (item as any).series_id !== undefined ||
-          currentSeriesItem !== null;
+          (currentSeriesItem !== null &&
+            !item.is_playable_movie &&
+            Boolean(context.movieId));
 
         if (isEpisode) {
           try {
@@ -233,11 +245,13 @@ export function useAppNavigation(
             }
 
             const effectiveContentType =
-              (item as any).contentType === 'movies' ||
-              (item as any).contentType === 'movie' ||
-              contentType === 'movie'
-                ? 'movie'
-                : 'series';
+              contentType === 'series'
+                ? 'series'
+                : (item as any).contentType === 'movies' ||
+                    (item as any).contentType === 'movie' ||
+                    contentType === 'movie'
+                  ? 'movie'
+                  : 'series';
             const fetchEpisodes =
               effectiveContentType === 'movie' ? getMedia : getSeries;
 
@@ -252,7 +266,13 @@ export function useAppNavigation(
             if (!episodeFiles?.length)
               throw new Error('No episode files returned.');
 
-            const episodeFile = episodeFiles[0];
+            const episodeFile =
+              episodeFiles.find(
+                (ep: any) =>
+                  String(ep.id) === String(effectiveEpisodeId) ||
+                  (item.series_number !== undefined &&
+                    Number(ep.series_number) === Number(item.series_number))
+              ) || episodeFiles[0];
             const enrichedItem: any = {
               ...episodeFile,
               _episodeCardId: effectiveEpisodeId,
@@ -291,35 +311,47 @@ export function useAppNavigation(
 
         if (isInsideMovieCategory || item.is_playable_movie) {
           try {
-            // Standalone movie: directly resolve stream URL with item and its cmd
-            try {
-              const { raw, proxied } = await resolveStreamUrl(item, isPortal);
-              openPlayer(item as any, raw, proxied, resolvedResumeTime);
-              return;
-            } catch (directErr) {
-              console.warn(
-                'Direct stream resolution failed, attempting getMedia fallback:',
-                directErr
-              );
-              // Fallback for providers that require querying child movie files
-              const res = await getMedia({
-                movieId: item.id,
-                category: context.category || '*',
-              });
-              if (!res.data?.length)
-                throw directErr || new Error('No movie files returned.');
+            // On Stalker portals, item.id is the movie ID while create_link expects the child file ID from getMedia.
+            // Fetching child movie files first avoids resolving a random file whose file_id happens to match item.id.
+            const needsChildFileLookup =
+              isPortal &&
+              !(item as any).playbackFileId &&
+              (!item.cmd || Number(item.has_files) > 0);
+            if (needsChildFileLookup) {
+              try {
+                const res = await getMedia({
+                  movieId: item.id,
+                  category: context.category || '*',
+                });
+                if (res.data?.length) {
+                  const movieFile = res.data[0];
+                  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                  const { id, cmd, ...filteredItem } = item;
+                  const finalMovieItem = {
+                    ...movieFile,
+                    ...filteredItem,
+                    is_playable_movie: true,
+                  };
 
-              const movieFile = res.data[0];
-              // eslint-disable-next-line @typescript-eslint/no-unused-vars
-              const { id, cmd, ...filteredItem } = item;
-              const finalMovieItem = { ...movieFile, ...filteredItem };
-
-              const { raw, proxied } = await resolveStreamUrl(
-                movieFile,
-                isPortal
-              );
-              openPlayer(finalMovieItem, raw, proxied, resolvedResumeTime);
+                  const { raw, proxied } = await resolveStreamUrl(
+                    movieFile,
+                    isPortal
+                  );
+                  openPlayer(finalMovieItem, raw, proxied, resolvedResumeTime);
+                  return;
+                }
+              } catch (mediaErr) {
+                console.warn(
+                  'getMedia lookup failed for movie, falling back to direct resolveStreamUrl:',
+                  mediaErr
+                );
+              }
             }
+
+            // Direct resolution (Xtream/M3U or portals where getMedia returned no child files)
+            const { raw, proxied } = await resolveStreamUrl(item, isPortal);
+            openPlayer(item as any, raw, proxied, resolvedResumeTime);
+            return;
           } catch (err) {
             console.error(err);
             toast.error('Could not fetch stream details.');
@@ -737,6 +769,12 @@ export function useAppNavigation(
   ]);
 
   const restorePreviousFrameRef = useRef(restorePreviousFrame);
+  useEffect(() => {
+    if (contentType === 'tv' || (contentType === 'movie' && !context.movieId && !streamUrl)) {
+      setCurrentSeriesItem(null);
+    }
+  }, [contentType, context.movieId, streamUrl]);
+
   useEffect(() => {
     restorePreviousFrameRef.current = restorePreviousFrame;
   }, [restorePreviousFrame]);

@@ -1,0 +1,187 @@
+media-player {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: black;
+}
+
+media-player[data-fullscreen],
+media-player:fullscreen {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+}
+
+media-provider {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.media-provider video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: var(--video-fit-mode, contain) !important;
+}
+
+.media-captions,
+[data-part='captions'] {
+  /* This ensures the subtitles don't touch the absolute edges of the screen */
+  padding: 0 4%;
+  pointer-events: none !important;
+  --overlay-padding: 2% !important;
+  --cue-font-size: var(--caption-size, 13px) !important;
+  --cue-line-height: 1.35 !important;
+  --cue-padding-x: 8px !important;
+  --cue-padding-y: 3px !important;
+  font-size: var(--caption-size, 13px) !important;
+}
+
+/* Styling the actual Subtitle Text Box */
+.media-captions [data-part='cue'],
+[data-part='captions'] [data-part='cue'] {
+  display: inline-block;
+  background-color: var(--caption-bg, rgba(0, 0, 0, 0.75)) !important;
+  color: var(--caption-color, #ffffff) !important;
+  padding: 3px 8px !important;
+  border-radius: 4px;
+  font-size: var(--caption-size, 13px) !important;
+  line-height: 1.35 !important;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Tablet screen size */
+@media (min-width: 640px) {
+  .media-captions,
+  [data-part='captions'] {
+    --cue-font-size: var(--caption-size, 16px) !important;
+    --cue-padding-x: 12px !important;
+    --cue-padding-y: 4px !important;
+    font-size: var(--caption-size, 16px) !important;
+  }
+  .media-captions [data-part='cue'],
+  [data-part='captions'] [data-part='cue'] {
+    font-size: var(--caption-size, 16px) !important;
+    padding: 4px 12px !important;
+  }
+}
+
+/* Make text bigger on TV/Larger screens */
+@media (min-width: 768px) {
+  .media-captions,
+  [data-part='captions'] {
+    --cue-font-size: var(--caption-size, 22px) !important;
+    --cue-padding-x: 16px !important;
+    --cue-padding-y: 6px !important;
+    font-size: var(--caption-size, 22px) !important;
+  }
+  .media-captions [data-part='cue'],
+  [data-part='captions'] [data-part='cue'] {
+    font-size: var(--caption-size, 22px) !important;
+    padding: 6px 16px !important;
+    border-radius: 6px;
+  }
+}
+
+/* Hide parts of controls in seekbar-only mode */
+.seek-bar-only .top-bar-container {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.2s ease-out;
+}
+
+.seek-bar-only .vod-controls-buttons-row {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.2s ease-out;
+}
+
+/* More Options glassmorphic dropdown */
+.more-options-menu {
+  animation: slideUpFade 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==========================================================================
+   REDESIGNED FOCUS SYSTEM FOR VIDEO PLAYER CONTROLS
+   ========================================================================== */
+
+/* 1. Global Reset: Remove browser default solid rectangular outline inside player and Tizen device box outlines */
+media-player [data-focusable='true'].focused,
+media-player [data-focusable='true']:focus,
+body.tizen-device media-player [data-focusable='true'].focused,
+body.tizen-device media-player [data-focusable='true']:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+/* 2. Control Buttons: Premium glowing circular/pill ring with micro-zoom */
+media-player
+  button[data-focusable='true'].focused:not([data-control='settings-item']),
+body.tizen-device
+  media-player
+  button[data-focusable='true'].focused:not([data-control='settings-item']) {
+  outline: none !important;
+  box-shadow:
+    0 0 0 2px rgba(59, 130, 246, 0.95),
+    0 0 14px rgba(59, 130, 246, 0.6) !important;
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  transform: scale(1.15) !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  z-index: 10;
+}
+
+/* 3. Settings Dropdown Items: Left border accent & background highlight (no scaling) */
+media-player button[data-control='settings-item'].focused,
+body.tizen-device media-player button[data-control='settings-item'].focused {
+  outline: none !important;
+  box-shadow: none !important;
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  border-left: 3px solid #3b82f6 !important;
+  padding-left: 9px !important; /* Offset padding to prevent text from shifting */
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease !important;
+}
+
+/* 4. Seekbar Timeline: Remove global container glows and borders */
+media-player [data-control='seekbar'].focused,
+media-player [data-control='seekbar']:focus,
+body.tizen-device media-player [data-control='seekbar'].focused,
+body.tizen-device media-player [data-control='seekbar']:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  border: none !important;
+  transform: none !important;
+}
+
+/* Highlight seekbar track progress bar when timeline is focused */
+media-player [data-control='seekbar'].focused .bg-blue-500.rounded-sm,
+body.tizen-device media-player [data-control='seekbar'].focused .bg-blue-500.rounded-sm {
+  background-color: #60a5fa !important;
+  filter: drop-shadow(0 0 4px rgba(96, 165, 250, 0.8));
+}
+
+/* Highlight & add circular glow shadow to seekbar thumb dot when focused */
+media-player [data-control='seekbar'].focused .bg-blue-500.rounded-full,
+body.tizen-device media-player [data-control='seekbar'].focused .bg-blue-500.rounded-full {
+  background-color: #60a5fa !important;
+  box-shadow: 0 0 10px 4px rgba(96, 165, 250, 0.7) !important;
+}

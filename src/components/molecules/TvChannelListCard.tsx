@@ -9,7 +9,8 @@ interface TvChannelListCardProps {
   channelIndex?: number;
 }
 
-const TvChannelListCard: React.FC<TvChannelListCardProps> = ({
+const TvChannelListCard: React.FC<TvChannelListCardProps> = React.memo(({
+
   item,
   onClick,
   isFocused,
@@ -65,6 +66,8 @@ const TvChannelListCard: React.FC<TvChannelListCardProps> = ({
       </h3>
     </div>
   );
-};
+});
+
+TvChannelListCard.displayName = 'TvChannelListCard';
 
 export default TvChannelListCard;
