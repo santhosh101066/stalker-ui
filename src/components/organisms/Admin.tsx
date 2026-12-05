@@ -20,12 +20,16 @@ import {
   Loader2,
   Copy,
   Check,
+  Bell,
+  Send,
 } from 'lucide-react';
 import {
   getCarouselSlides,
   saveCarouselSlides,
   type CarouselSlide,
   uploadFile,
+  sendAdminNotification,
+  type NotificationType,
 } from '@/services/services';
 import { api } from '@/services/api';
 import { getChannelGroups } from '@/services/services';
@@ -115,6 +119,10 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
   const [groups, setGroups] = useState<Group[]>([]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
+  const [broadcastTitle, setBroadcastTitle] = useState('');
+  const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [broadcastType, setBroadcastType] = useState<NotificationType>('info');
+  const [broadcastSending, setBroadcastSending] = useState(false);
 
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -1142,6 +1150,80 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                           {btn.label}
                         </button>
                       ))}
+                    </div>
+                  </section>
+
+                  {/* Live Broadcast Notification */}
+                  <section className="rounded-3xl border border-gray-800 bg-gray-900/30 p-6 backdrop-blur-md">
+                    <div className="mb-4 flex items-center gap-2">
+                      <Bell className="text-blue-500" size={20} />
+                      <h3 className="text-lg font-bold text-white">
+                        Live Broadcast Notification
+                      </h3>
+                    </div>
+                    <p className="mb-4 text-xs text-gray-400">
+                      Send an instant in-app alert and persistent notification to all logged-in users.
+                    </p>
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          value={broadcastTitle}
+                          onChange={(e) => setBroadcastTitle(e.target.value)}
+                          placeholder="Title (e.g. New Content Added)"
+                          className="rounded-xl border border-gray-800 bg-gray-950 px-3.5 py-2.5 text-xs text-white outline-none transition-all focus:border-blue-500 sm:col-span-2"
+                        />
+                        <select
+                          value={broadcastType}
+                          onChange={(e) =>
+                            setBroadcastType(e.target.value as NotificationType)
+                          }
+                          className="rounded-xl border border-gray-800 bg-gray-950 px-3 py-2.5 text-xs text-white outline-none transition-all focus:border-blue-500"
+                        >
+                          <option value="info">Info</option>
+                          <option value="new_content">New Content</option>
+                          <option value="success">Success</option>
+                          <option value="warning">Warning</option>
+                        </select>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={broadcastMessage}
+                        onChange={(e) => setBroadcastMessage(e.target.value)}
+                        placeholder="Message to broadcast..."
+                        className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3.5 py-2.5 text-xs text-white outline-none transition-all focus:border-blue-500"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={
+                            broadcastSending ||
+                            !broadcastTitle.trim() ||
+                            !broadcastMessage.trim()
+                          }
+                          onClick={async () => {
+                            setBroadcastSending(true);
+                            try {
+                              await sendAdminNotification({
+                                title: broadcastTitle.trim(),
+                                message: broadcastMessage.trim(),
+                                type: broadcastType,
+                              });
+                              toast.success('Notification broadcasted to all users');
+                              setBroadcastTitle('');
+                              setBroadcastMessage('');
+                            } catch {
+                              toast.error('Failed to send broadcast notification');
+                            } finally {
+                              setBroadcastSending(false);
+                            }
+                          }}
+                          className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Send size={13} />
+                          <span>{broadcastSending ? 'Sending...' : 'Send Broadcast'}</span>
+                        </button>
+                      </div>
                     </div>
                   </section>
                 </div>

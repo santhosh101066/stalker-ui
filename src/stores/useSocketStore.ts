@@ -131,6 +131,12 @@ export const useSocketStore = create<SocketState>((set, get) => ({
       }
     });
 
+    newSocket.on('notification:new', (data: unknown) => {
+      window.dispatchEvent(
+        new CustomEvent('app-notification', { detail: data })
+      );
+    });
+
     newSocket.on('disconnect', () => set({ isConnected: false }));
 
     set({ socket: newSocket });
@@ -143,6 +149,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
       newSocket.off('active_devices_updated');
       newSocket.off('active_devices_list');
       newSocket.off('config_changed');
+      newSocket.off('notification:new');
       newSocket.disconnect();
       set({ socket: null, isConnected: false });
     };

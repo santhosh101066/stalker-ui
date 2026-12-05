@@ -42,6 +42,7 @@ interface MainContentGridProps {
   isCategoriesOpen?: boolean;
   setIsCategoriesOpen?: (open: boolean) => void;
   onDeleteProgress?: (item: MediaItem) => void;
+  onDismissProgress?: () => void;
   onOpenManageTvGroups?: () => void;
 }
 
@@ -72,6 +73,7 @@ const MainContentGrid = React.memo(
     isCategoriesOpen = false,
     setIsCategoriesOpen = () => {},
     onDeleteProgress,
+    onDismissProgress,
     onOpenManageTvGroups,
   }: MainContentGridProps) => {
     const isTizen = isTizenDevice();
@@ -153,6 +155,7 @@ const MainContentGrid = React.memo(
                 onClick={handleItemClick}
                 refreshKey={cwRefreshKey}
                 onHold={onDeleteProgress}
+                onDismissed={onDismissProgress}
                 progressRecords={progressRecords}
               />
             )}

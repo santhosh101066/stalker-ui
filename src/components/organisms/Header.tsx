@@ -9,6 +9,7 @@ import {
   QrCode,
   Sparkles,
   MessageSquarePlus,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -16,6 +17,7 @@ import { useSocket } from '@/context/useSocket';
 import { WhatsNewModal } from '@/components/molecules/WhatsNewModal';
 import { shouldShowWhatsNew } from '@/utils/whatsNew';
 import { FeedbackModal } from '@/components/molecules/FeedbackModal';
+import { NotificationBell } from '@/components/molecules/NotificationBell';
 
 export interface HeaderProps {
   currentTitle: string;
@@ -35,6 +37,8 @@ export interface HeaderProps {
   streamUrl: string | null;
   historyLength: number;
   handleBack: () => void;
+  onLiveRefresh?: () => void;
+  isLoading?: boolean;
   showAdmin?: boolean; // legacy compatibility
   setShowAdmin?: (show: boolean) => void; // legacy compatibility
 }
@@ -58,6 +62,8 @@ export const Header: React.FC<HeaderProps> = React.memo(
     streamUrl,
     historyLength,
     handleBack,
+    onLiveRefresh,
+    isLoading = false,
   }) => {
     const { user, logout } = useAuth();
     const { activeUserCount } = useSocket();
@@ -324,6 +330,25 @@ export const Header: React.FC<HeaderProps> = React.memo(
                   )}
                 </button>
 
+                {/* Live Portal Refresh Button */}
+                {contentType !== 'tv' && onLiveRefresh && (
+                  <button
+                    type="button"
+                    onClick={onLiveRefresh}
+                    disabled={isLoading}
+                    className="flex flex-shrink-0 items-center justify-center gap-1 rounded-full border border-white/10 bg-[#0b1120]/60 px-2.5 py-2 text-xs font-semibold text-gray-300 shadow-sm transition-all duration-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-1 focus:ring-stalker-light active:scale-95 disabled:opacity-50"
+                    data-focusable="true"
+                    data-control="live-refresh"
+                    title="Fetch latest directly from live portal"
+                    aria-label="Fetch from Live"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isLoading ? 'animate-spin text-blue-400' : ''}`}
+                    />
+                    <span className="hidden md:inline">Live</span>
+                  </button>
+                )}
+
                 {/* User Profile Dropdown */}
                 {user && (
                   <div className="relative flex-shrink-0" ref={dropdownRef}>
@@ -442,6 +467,9 @@ export const Header: React.FC<HeaderProps> = React.memo(
                     )}
                   </div>
                 )}
+
+                {/* Notifications */}
+                {user && <NotificationBell />}
 
                 {/* Compact Device Count Badge */}
                 <div

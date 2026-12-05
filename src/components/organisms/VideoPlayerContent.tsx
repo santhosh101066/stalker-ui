@@ -482,6 +482,8 @@ const VideoPlayerContent: React.FC = () => {
               currentItemId={
                 item?._episodeCardId || item?.cw_episode_card_id || itemId
               }
+              seriesTitle={seriesItem?.name || seriesItem?.title}
+              seasonId={item?.season_number || item?.season_id}
             />
           </div>
         )}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Play } from 'lucide-react';
 import { URL_PATHS } from '@/services/api';
 import type { MediaItem } from '@/types';
 
@@ -8,6 +9,8 @@ interface MediaCardProps {
   progressPercent?: number;
   isCompleted?: boolean;
   onHold?: (item: MediaItem) => void;
+  subtitleBadge?: string;
+  showPlayOverlay?: boolean;
 }
 
 const MediaCard: React.FC<MediaCardProps> = ({
@@ -16,6 +19,8 @@ const MediaCard: React.FC<MediaCardProps> = ({
   progressPercent,
   isCompleted = false,
   onHold,
+  subtitleBadge,
+  showPlayOverlay = false,
 }) => {
   const [imageError, setImageError] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
@@ -132,6 +137,22 @@ const MediaCard: React.FC<MediaCardProps> = ({
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-white/10 to-transparent">
             <span className="select-none text-2xl font-bold text-white/30 md:text-4xl">
               {initials}
+            </span>
+          </div>
+        )}
+
+        {showPlayOverlay && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-[.focused]:opacity-100">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-600/90 text-white shadow-lg">
+              <Play className="ml-0.5 h-5 w-5 fill-current" />
+            </div>
+          </div>
+        )}
+
+        {subtitleBadge && (
+          <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex justify-start">
+            <span className="truncate rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold text-gray-100 shadow">
+              {subtitleBadge}
             </span>
           </div>
         )}

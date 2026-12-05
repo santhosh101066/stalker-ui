@@ -412,3 +412,65 @@ export const deleteAdminErrorReport = async (
   return response.data;
 };
 
+export type NotificationType =
+  | 'info'
+  | 'success'
+  | 'warning'
+  | 'new_content'
+  | 'device'
+  | 'report';
+
+export interface NotificationItem {
+  id: number;
+  userId: number | null;
+  type: NotificationType;
+  title: string;
+  message: string;
+  meta?: Record<string, unknown> | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export const getNotifications = async (): Promise<{
+  items: NotificationItem[];
+  unreadCount: number;
+}> => {
+  const response = await api.get<{
+    success: boolean;
+    items: NotificationItem[];
+    unreadCount: number;
+  }>('/notifications');
+  return {
+    items: response.data.items || [],
+    unreadCount: response.data.unreadCount || 0,
+  };
+};
+
+export const markNotificationRead = async (id: number): Promise<boolean> => {
+  const response = await api.post<{ success: boolean }>(
+    `/notifications/${id}/read`
+  );
+  return Boolean(response.data.success);
+};
+
+export const markAllNotificationsRead = async (): Promise<boolean> => {
+  const response = await api.post<{ success: boolean }>(
+    '/notifications/read-all'
+  );
+  return Boolean(response.data.success);
+};
+
+export const sendAdminNotification = async (data: {
+  title: string;
+  message: string;
+  type?: NotificationType;
+  userId?: number | null;
+}): Promise<{ success: boolean; notification?: NotificationItem }> => {
+  const response = await api.post<{
+    success: boolean;
+    notification?: NotificationItem;
+  }>('/admin/notifications', data);
+  return response.data;
+};
+
+

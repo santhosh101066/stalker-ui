@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useState, useEffect, useCallback } from 'react';
-import { X } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import MediaCard from '@/components/molecules/MediaCard';
 import type { MediaItem } from '@/types';
 import {
@@ -13,6 +12,10 @@ interface ProgressEntry {
   id?: string;
   mediaId: string;
   itemId?: string;
+  seasonId?: string | number;
+  playbackFileId?: string;
+  categoryId?: string;
+  episodeCardId?: string;
   type: string;
   title: string;
   name?: string;
@@ -27,159 +30,240 @@ interface ProgressEntry {
   timestamp: number;
 }
 
+interface ContinueWatchingItem extends MediaItem {
+  _cwBadge?: string;
+  _dbMediaId?: string;
+  _playbackFileId?: string;
+}
+
 interface ContinueWatchingProps {
   onClick: (item: MediaItem) => void;
   refreshKey?: number;
   onHold?: (item: MediaItem) => void;
+  onDismissed?: () => void;
   progressRecords?: ProgressRecord[];
+}
+
+function formatTimeLeft(currentTime: number, duration: number): string {
+  if (!duration || duration <= 0) {
+    return currentTime <= 2 ? 'Up Next' : '';
+  }
+  const remaining = Math.max(0, Math.round(duration - currentTime));
+  const totalMins = Math.ceil(remaining / 60);
+  if (totalMins <= 1) return '<1m left';
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hrs > 0 ? `${hrs}h ${mins}m left` : `${mins}m left`;
 }
 
 const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   onClick,
   refreshKey,
   onHold,
+  onDismissed,
   progressRecords: initialRecords,
 }) => {
-  const [inProgressItems, setInProgressItems] = useState<MediaItem[]>([]);
+  const [inProgressItems, setInProgressItems] = useState<
+    ContinueWatchingItem[]
+  >([]);
   const [hasError, setHasError] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
 
-  const loadItems = useCallback(async (fetchFresh = false) => {
-    try {
-      setHasError(false);
-      const progressRecords = (!fetchFresh && initialRecords && initialRecords.length > 0)
-        ? initialRecords
-        : await getUserProgress(true);
-      const items: MediaItem[] = [];
-      const addedIds = new Set<string>();
-      const addedSeriesIds = new Set<string>();
+  const scrollRail = (direction: 'left' | 'right') => {
+    const el = railRef.current;
+    if (!el) return;
+    const offset = Math.max(240, el.clientWidth * 0.75);
+    el.scrollBy({
+      left: direction === 'left' ? -offset : offset,
+      behavior: 'smooth',
+    });
+  };
 
-      // Filter and sort progress records
-      const sortedRecords = progressRecords
-        .filter(
-          (record) =>
-            !record.completed && record.meta && record.meta.type !== 'tv'
-        )
-        .sort((a, b) => {
-          const timeA = a.meta.timestamp || 0;
-          const timeB = b.meta.timestamp || 0;
-          return timeB - timeA;
-        });
+  const loadItems = useCallback(
+    async (fetchFresh = false) => {
+      try {
+        setHasError(false);
+        const progressRecords =
+          !fetchFresh && initialRecords && initialRecords.length > 0
+            ? initialRecords
+            : await getUserProgress(true);
 
-      for (const record of sortedRecords) {
-        try {
-          const entry = record.meta as ProgressEntry;
-          const displayId =
-            entry.id || entry.itemId || entry.mediaId || record.mediaId;
+        const completedIds = new Set<string>(
+          progressRecords
+            .filter((r) => r.completed)
+            .map((r) => String(r.mediaId))
+        );
 
-          if (!displayId || addedIds.has(displayId.toString())) continue;
+        const items: ContinueWatchingItem[] = [];
+        const addedIds = new Set<string>();
+        const addedSeriesIds = new Set<string>();
 
-          // Check if there is a completed entry for this media/episode
-          const isCompleted = progressRecords.some(
-            (r) => r.completed && r.mediaId === displayId.toString()
-          );
-          if (isCompleted) continue;
+        const sortedRecords = progressRecords
+          .filter(
+            (record) =>
+              !record.completed && record.meta && record.meta.type !== 'tv'
+          )
+          .sort((a, b) => {
+            const timeA = a.meta.timestamp || 0;
+            const timeB = b.meta.timestamp || 0;
+            return timeB - timeA;
+          });
 
-          const isSeries = (entry.is_series ?? 0) === 1;
-          const seriesId = isSeries ? entry.mediaId : undefined;
-          if (seriesId && addedSeriesIds.has(seriesId.toString())) continue;
+        for (const record of sortedRecords) {
+          try {
+            const entry = record.meta as ProgressEntry;
+            const displayId =
+              entry.id || entry.itemId || entry.mediaId || record.mediaId;
 
-          items.push({
-            id: displayId.toString(),
-            series_id: isSeries ? entry.mediaId : undefined,
-            season_id: isSeries
-              ? (entry as any).seasonId || undefined
-              : undefined,
+            if (!displayId || addedIds.has(displayId.toString())) continue;
 
-            title: isSeries
-              ? `${entry.title}${entry.series_number ? ' – Ep ' + entry.series_number : ''}`
-              : entry.title,
-            name: isSeries
-              ? `${entry.name || entry.title}${entry.series_number ? ' – Ep ' + entry.series_number : ''}`
-              : entry.name || entry.title,
+            const isSeries = (entry.is_series ?? 0) === 1;
 
-            screenshot_uri: entry.screenshot_uri,
+            // Skip accidental short clicks on movies (<30s watched)
+            if (
+              !isSeries &&
+              (entry.currentTime ?? 0) < 30 &&
+              (entry.progressPercent ?? 0) < 3
+            ) {
+              continue;
+            }
 
-            is_series: 0,
-            is_season: 0,
-            is_episode: isSeries ? 1 : 0,
-            is_playable_movie: !isSeries,
-            is_continue_watching: true,
-            cmd: entry.cmd,
-            series_number: entry.series_number,
-            progressPercent: entry.progressPercent,
+            // Check completed status across all linked IDs
+            const linkedIds = [
+              displayId,
+              record.mediaId,
+              entry.mediaId,
+              entry.playbackFileId,
+            ]
+              .filter(Boolean)
+              .map(String);
+            if (linkedIds.some((id) => completedIds.has(id))) continue;
 
-            playbackFileId:
-              (entry as any).playbackFileId || entry.itemId || entry.mediaId,
+            const seriesId = isSeries ? entry.mediaId : undefined;
+            if (seriesId && addedSeriesIds.has(seriesId.toString())) continue;
 
-            cw_content_type: entry.type,
-            cw_category_id: (entry as any).categoryId || null,
+            const timeLeft = formatTimeLeft(
+              entry.currentTime || 0,
+              entry.duration || 0
+            );
+            const rawSeasonNum = Number(entry.seasonId);
+            const seasonLabel =
+              isSeries &&
+              entry.seasonId &&
+              Number.isInteger(rawSeasonNum) &&
+              rawSeasonNum > 0 &&
+              rawSeasonNum <= 50
+                ? `S${rawSeasonNum}`
+                : '';
+            const epLabel =
+              isSeries && entry.series_number
+                ? `E${entry.series_number}`
+                : '';
+            const sePrefix = [seasonLabel, epLabel].filter(Boolean).join(' ');
+            const badge = [sePrefix, timeLeft].filter(Boolean).join(' • ');
 
-            cw_episode_card_id:
-              (entry as any).episodeCardId || entry.itemId || null,
-            dbMediaId: record.mediaId,
-          } as any);
+            items.push({
+              id: displayId.toString(),
+              series_id: isSeries ? entry.mediaId : undefined,
+              season_id: isSeries ? entry.seasonId || undefined : undefined,
 
-          addedIds.add(displayId.toString());
-          if (seriesId) {
-            addedSeriesIds.add(seriesId.toString());
+              title: isSeries
+                ? `${entry.title}${sePrefix ? ` – ${sePrefix}` : ''}`
+                : entry.title,
+              name: isSeries
+                ? `${entry.name || entry.title}${sePrefix ? ` – ${sePrefix}` : ''}`
+                : entry.name || entry.title,
+
+              screenshot_uri: entry.screenshot_uri,
+
+              is_series: 0,
+              is_season: 0,
+              is_episode: isSeries ? 1 : 0,
+              is_playable_movie: !isSeries,
+              is_continue_watching: true,
+              cmd: entry.cmd,
+              series_number: entry.series_number,
+              progressPercent: entry.progressPercent,
+
+              playbackFileId:
+                entry.playbackFileId || entry.itemId || entry.mediaId,
+
+              cw_content_type: entry.type,
+              cw_category_id: entry.categoryId || null,
+
+              cw_episode_card_id: entry.episodeCardId || entry.itemId || null,
+              dbMediaId: record.mediaId,
+              _dbMediaId: record.mediaId,
+              _playbackFileId:
+                entry.playbackFileId || entry.itemId || entry.mediaId,
+              _cwBadge: badge || undefined,
+            } as ContinueWatchingItem);
+
+            addedIds.add(displayId.toString());
+            if (seriesId) {
+              addedSeriesIds.add(seriesId.toString());
+            }
+          } catch (err) {
+            console.error(`Failed to parse CW entry for record`, record, err);
           }
-        } catch (err) {
-          console.error(`Failed to parse CW entry for record`, record, err);
         }
+        setInProgressItems(items);
+      } catch (err) {
+        console.error('Failed to load continue watching items:', err);
+        setHasError(true);
       }
-      setInProgressItems(items);
-    } catch (err) {
-      console.error('Failed to load continue watching items:', err);
-      setHasError(true);
-    }
-  }, [initialRecords]);
+    },
+    [initialRecords]
+  );
 
   useEffect(() => {
     loadItems();
   }, [loadItems, refreshKey]);
 
   const handleDismiss = useCallback(
-    async (e: React.MouseEvent | React.TouchEvent, item: MediaItem) => {
+    async (
+      e: React.MouseEvent | React.TouchEvent,
+      item: ContinueWatchingItem
+    ) => {
       e.stopPropagation();
       e.preventDefault();
       const targetId = item.id;
-      const dbMediaId = (item as any).dbMediaId;
+      const dbMediaId = item._dbMediaId;
       const seriesId = item.series_id;
-      const playbackFileId = (item as any).playbackFileId;
+      const playbackFileId = item._playbackFileId;
 
-      // Optimistically remove from UI immediately
       setInProgressItems((prev) =>
         prev.filter(
           (i) =>
             i.id !== targetId &&
-            (!dbMediaId || (i as any).dbMediaId !== dbMediaId) &&
+            (!dbMediaId || i._dbMediaId !== dbMediaId) &&
             (!seriesId || i.series_id !== seriesId)
         )
       );
 
+      const idsToDelete = Array.from(
+        new Set(
+          [targetId, dbMediaId, seriesId, playbackFileId]
+            .filter(Boolean)
+            .map(String)
+        )
+      );
+
       try {
-        await deleteUserProgress(targetId);
-        if (dbMediaId && dbMediaId !== targetId) {
-          await deleteUserProgress(dbMediaId);
-        }
-        if (seriesId && seriesId !== targetId) {
-          await deleteUserProgress(seriesId);
-        }
-        if (playbackFileId && playbackFileId !== targetId) {
-          await deleteUserProgress(playbackFileId);
-        }
+        await Promise.all(idsToDelete.map((id) => deleteUserProgress(id)));
+        onDismissed?.();
         await loadItems(true);
       } catch (err) {
         console.error('Failed to dismiss item:', err);
         await loadItems(true);
       }
     },
-    [loadItems]
+    [loadItems, onDismissed]
   );
 
   if (hasError) {
     return (
-      <div className="mb-8 px-2 text-center sm:px-0">
+      <div className="mb-6 px-2 text-center sm:px-0">
         <h2 className="mb-2 text-xl font-bold text-white sm:text-left sm:text-2xl">
           Continue Watching
         </h2>
@@ -206,16 +290,45 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   }
 
   return (
-    <div className="mb-8 px-2 sm:px-0">
-      <h2 className="mb-4 text-center text-xl font-bold text-white sm:text-left sm:text-2xl">
-        Continue Watching
-      </h2>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 md:gap-6 lg:grid-cols-6 xl:grid-cols-7">
-        {inProgressItems.map((item, index) => (
-          <div key={`${item.id}-${index}`} className="group relative">
+    <div className="mb-6 px-2 sm:px-0" data-focus-group="continue-watching">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-lg font-bold text-white sm:text-xl md:text-2xl">
+          Continue Watching
+        </h2>
+        {inProgressItems.length > 3 && (
+          <div className="hidden items-center gap-1.5 sm:flex">
             <button
               type="button"
-              className="absolute right-2 top-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/85 text-white/90 border border-white/20 shadow-md backdrop-blur-md transition-all duration-200 hover:scale-110 hover:bg-red-600 hover:border-red-500 hover:text-white active:scale-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+              onClick={() => scrollRail('left')}
+              aria-label="Scroll Continue Watching left"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-300 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollRail('right')}
+              aria-label="Scroll Continue Watching right"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-300 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div
+        ref={railRef}
+        className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:gap-4"
+      >
+        {inProgressItems.map((item, index) => (
+          <div
+            key={`${item.id}-${index}`}
+            className="group relative w-[124px] shrink-0 snap-start sm:w-[152px] md:w-[172px] lg:w-[186px]"
+          >
+            <button
+              type="button"
+              className="absolute right-1.5 top-1.5 z-30 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/85 text-white/90 shadow-md transition-all duration-200 hover:scale-110 hover:border-red-500 hover:bg-red-600 hover:text-white focus:opacity-100 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
               onClick={(e) => handleDismiss(e, item)}
               onTouchEnd={(e) => handleDismiss(e, item)}
               title="Remove from Continue Watching"
@@ -228,6 +341,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
               onClick={onClick}
               progressPercent={item.progressPercent}
               onHold={onHold}
+              subtitleBadge={item._cwBadge}
+              showPlayOverlay={true}
             />
           </div>
         ))}

@@ -192,7 +192,8 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
   const fetchData = useCallback(
     async (
       newContext: ContextType,
-      typeOverride?: 'movie' | 'series' | 'tv'
+      typeOverride?: 'movie' | 'series' | 'tv',
+      options?: { live?: boolean }
     ) => {
       if (isRestoringFromHistory.current) {
         console.log('Restoring from history... Fetch blocked, Bro!');
@@ -220,6 +221,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
             movieId: newContext.movieId,
             seasonId: newContext.seasonId,
             sort: newContext.sort,
+            ...(options?.live ? { live: 'true' } : {}),
           };
           response = await getMedia(params);
           const responseData = response.data || [];
@@ -250,6 +252,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               page: newContext.page,
               pageAtaTime: 1,
               category: newContext.category || undefined,
+              ...(options?.live ? { live: 'true' } : {}),
             });
           }
           // 2. SECOND Priority: Check if movieId exists (Load Seasons)
@@ -257,6 +260,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
             response = await getSeries({
               movieId: newContext.movieId,
               category: newContext.category || undefined,
+              ...(options?.live ? { live: 'true' } : {}),
             });
           }
           // 3. LAST Priority: Load main series list
@@ -267,6 +271,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               pageAtaTime: 1,
               category: newContext.category,
               sort: newContext.sort,
+              ...(options?.live ? { live: 'true' } : {}),
             });
           }
           let responseData = response.data || [];
@@ -765,6 +770,14 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
       window.removeEventListener('carousel-changed', handleCarouselChange);
   }, [fetchCarousel]);
 
+  const handleLiveRefresh = useCallback(async () => {
+    if (contentType === 'tv') return;
+    const liveContext = { ...context, page: 1 };
+    setContext(liveContext);
+    await fetchData(liveContext, contentType, { live: true });
+    toast.success('Fetched latest from live portal', { autoClose: 1800 });
+  }, [contentType, context, fetchData]);
+
   return {
     context,
     items,
@@ -803,5 +816,6 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     setTotalItemsCount,
     progressRecords,
     providerKey,
+    handleLiveRefresh,
   };
 }

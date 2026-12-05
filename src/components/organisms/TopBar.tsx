@@ -17,9 +17,14 @@ export const TopBar = React.memo<TopBarProps>(({ onBack, onReport }) => {
       ? channelInfo?.name || ''
       : seriesItem?.name || seriesItem?.title || item?.title || item?.name || '';
 
+  const rawSeasonIdNum = item?.season_id ? Number(item.season_id) : NaN;
   const seasonNum =
     item?.season_number ||
-    (item?.season_id && /^\d+$/.test(String(item.season_id)) ? item.season_id : undefined);
+    (Number.isInteger(rawSeasonIdNum) &&
+    rawSeasonIdNum > 0 &&
+    rawSeasonIdNum <= 50
+      ? item.season_id
+      : undefined);
 
   const epNum = item?.series_number ?? item?.episode_number;
   const epTitle = item?.name || item?.title;

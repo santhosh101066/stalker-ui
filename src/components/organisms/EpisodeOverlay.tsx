@@ -6,7 +6,9 @@ import {
   forwardRef,
   useImperativeHandle,
 } from 'react';
+import { CheckCircle2, Play } from 'lucide-react';
 import type { MediaItem } from '@/types';
+import { getUserProgress, type ProgressRecord } from '@/services/services';
 import '@/components/organisms/TvChannelList.css'; // Reuse glassmorphism styles
 
 interface EpisodeMediaItem extends MediaItem {
@@ -25,6 +27,8 @@ interface EpisodeOverlayProps {
   currentItem?: MediaItem | null;
   currentItemId?: string | null | undefined;
   showCloseButton?: boolean;
+  seriesTitle?: string;
+  seasonId?: string | number | null;
 }
 
 const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
@@ -36,6 +40,8 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
       currentItem,
       currentItemId,
       showCloseButton = true,
+      seriesTitle,
+      seasonId,
     },
     ref
   ) => {
@@ -92,6 +98,13 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
     );
     const episodeListRef = useRef<HTMLDivElement>(null);
     const closeBtnRef = useRef<HTMLButtonElement>(null);
+    const [progressRecords, setProgressRecords] = useState<ProgressRecord[]>([]);
+
+    useEffect(() => {
+      getUserProgress()
+        .then((records) => setProgressRecords(records))
+        .catch(() => {});
+    }, []);
 
     useEffect(() => {
       const idx = episodes.findIndex(isMatchingEpisode);
@@ -195,105 +208,170 @@ const EpisodeOverlay = forwardRef<EpisodeOverlayRef, EpisodeOverlayProps>(
     }, [focusedIndex]);
 
     return (
-      <div className="animate-in slide-in-from-right absolute bottom-0 right-0 top-0 z-50 flex w-full flex-col border-l border-white/10 bg-slate-950/95 p-4 text-white shadow-2xl duration-300 sm:w-80">
-        {showCloseButton && (
-          <button
-            ref={closeBtnRef}
-            onClick={onBack}
-            className={`absolute right-4 top-4 z-50 flex h-9 w-9 items-center justify-center rounded-full outline-none transition-all hover:scale-105 hover:text-white ${
-              focusedIndex === -1
-                ? 'scale-110 bg-blue-600 text-white ring-2 ring-blue-400'
-                : 'bg-white/5 text-gray-400 focus:bg-white/10 focus:text-white'
-            }`}
-            aria-label="Close"
-            data-focusable="true"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
-        )}
-
-        <div className="mb-6 px-2">
-          <h1 className="text-2xl font-black tracking-tight text-white/90 drop-shadow-md">
-            Episodes
-          </h1>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-gray-400">
-            {episodes.length} episodes in this season
-          </p>
-        </div>
-
+      <>
         <div
-          ref={episodeListRef}
-          className="custom-scrollbar flex flex-1 flex-col gap-1.5 overflow-y-auto pb-20"
-        >
-          {episodes.map((ep, index) => {
-            const isItemFocused = focusedIndex === index;
-            const isItemPlaying = isMatchingEpisode(ep);
-            const displayTitle = ep.name || ep.title || `Episode ${index + 1}`;
-
-            return (
-              <div
-                key={ep.id || index}
-                data-focusable="true"
-                onClick={() => onEpisodeSelect(ep)}
-                className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all duration-200 ${
-                  isItemFocused
-                    ? 'scale-[1.01] border-transparent bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20'
-                    : isItemPlaying
-                      ? 'border-blue-500/40 bg-blue-950/40 text-blue-400'
-                      : 'border-white/5 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
-                }`}
+          onClick={onBack}
+          className="fixed inset-0 z-40 bg-black/40"
+          aria-hidden="true"
+        />
+        <div className="animate-in slide-in-from-right absolute bottom-0 right-0 top-0 z-50 flex w-full flex-col border-l border-white/10 bg-slate-950/95 p-4 text-white shadow-2xl duration-300 sm:w-80 md:w-96">
+          {showCloseButton && (
+            <button
+              ref={closeBtnRef}
+              onClick={onBack}
+              className={`absolute right-4 top-4 z-50 flex h-9 w-9 items-center justify-center rounded-full outline-none transition-all hover:scale-105 hover:text-white ${
+                focusedIndex === -1
+                  ? 'scale-110 bg-blue-600 text-white ring-2 ring-blue-400'
+                  : 'bg-white/5 text-gray-400 focus:bg-white/10 focus:text-white'
+              }`}
+              aria-label="Close"
+              data-focusable="true"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`truncate text-sm font-bold ${isItemFocused ? 'text-white' : isItemPlaying ? 'text-blue-400' : 'text-gray-100'}`}
-                  >
-                    {displayTitle}
-                  </span>
-                  {isItemPlaying && (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          )}
+
+          <div className="mb-4 px-2 pr-10 text-left">
+            <h1 className="truncate text-xl font-black tracking-tight text-white/95 drop-shadow-md sm:text-2xl">
+              {seriesTitle || 'Episodes'}
+            </h1>
+            <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-gray-400">
+              {seasonId &&
+              Number.isInteger(Number(seasonId)) &&
+              Number(seasonId) > 0 &&
+              Number(seasonId) <= 50
+                ? `Season ${seasonId} • `
+                : ''}
+              {episodes.length} {episodes.length === 1 ? 'episode' : 'episodes'}
+            </p>
+          </div>
+
+          <div
+            ref={episodeListRef}
+            className="custom-scrollbar flex flex-1 flex-col gap-1.5 overflow-y-auto pb-20"
+          >
+            {episodes.map((ep, index) => {
+              const epExt = ep as EpisodeMediaItem;
+              const isItemFocused = focusedIndex === index;
+              const isItemPlaying = isMatchingEpisode(ep);
+              const displayTitle = ep.name || ep.title || `Episode ${index + 1}`;
+              const epNum = ep.series_number ?? index + 1;
+
+              const epId = ep.id ? String(ep.id).replace('ep_', '') : '';
+              const epCardId = epExt._episodeCardId
+                ? String(epExt._episodeCardId).replace('ep_', '')
+                : '';
+              const epPbId = epExt.playbackFileId
+                ? String(epExt.playbackFileId)
+                : '';
+
+              const record = progressRecords.find((r) => {
+                const meta = r.meta as Record<string, unknown> | undefined;
+                const rId = String(r.mediaId).replace('ep_', '');
+                const mId = meta?.id ? String(meta.id).replace('ep_', '') : '';
+                const pbId = meta?.playbackFileId
+                  ? String(meta.playbackFileId)
+                  : '';
+                return (
+                  (epId && (rId === epId || mId === epId || pbId === epId)) ||
+                  (epCardId &&
+                    (rId === epCardId || mId === epCardId || pbId === epCardId)) ||
+                  (epPbId &&
+                    (rId === epPbId || mId === epPbId || pbId === epPbId))
+                );
+              });
+
+              const isCompleted = Boolean(record?.completed);
+              const progressPct =
+                ep.progressPercent ?? record?.meta?.progressPercent ?? 0;
+
+              return (
+                <div
+                  key={ep.id || index}
+                  data-focusable="true"
+                  onClick={() => onEpisodeSelect(ep)}
+                  className={`group flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all duration-200 ${
+                    isItemFocused
+                      ? 'scale-[1.01] border-transparent bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20'
+                      : isItemPlaying
+                        ? 'border-blue-500/40 bg-blue-950/40 text-blue-400'
+                        : 'border-white/5 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`flex h-6 min-w-[28px] shrink-0 items-center justify-center rounded-md px-1.5 text-[11px] font-bold ${
+                          isItemFocused
+                            ? 'bg-white/20 text-white'
+                            : isItemPlaying
+                              ? 'bg-blue-500/25 text-blue-300'
+                              : 'bg-white/10 text-gray-300'
+                        }`}
+                      >
+                        E{epNum}
+                      </span>
+                      <span
+                        className={`truncate text-sm font-bold ${isItemFocused ? 'text-white' : isItemPlaying ? 'text-blue-400' : 'text-gray-100'}`}
+                      >
+                        {displayTitle}
+                      </span>
+                    </div>
+                    {isItemPlaying ? (
+                      <span
+                        className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                          isItemFocused
+                            ? 'bg-white/20 text-white'
+                            : 'bg-blue-500/20 text-blue-400'
+                        }`}
+                      >
+                        <Play className="h-2.5 w-2.5 fill-current" />
+                        Playing
+                      </span>
+                    ) : isCompleted ? (
+                      <CheckCircle2
+                        className={`h-4 w-4 shrink-0 ${
+                          isItemFocused ? 'text-white' : 'text-emerald-400'
+                        }`}
+                      />
+                    ) : null}
+                  </div>
+                  {ep.duration && (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                        isItemFocused
-                          ? 'bg-white/20 text-white'
-                          : 'bg-blue-500/20 text-blue-400'
-                      }`}
+                      className={`mt-1 text-[10px] ${isItemFocused ? 'text-white/70' : 'text-gray-500'}`}
                     >
-                      Now Playing
+                      {Math.floor(ep.duration / 60) || ep.duration} mins
                     </span>
                   )}
+                  {!isCompleted && progressPct > 0 && (
+                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={`h-full transition-all duration-300 ${isItemFocused ? 'bg-white' : 'bg-blue-500'}`}
+                        style={{
+                          width: `${Math.min(100, Math.max(0, progressPct))}%`,
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
-                {ep.duration && (
-                  <span
-                    className={`mt-1 text-[10px] ${isItemFocused ? 'text-white/70' : 'text-gray-500'}`}
-                  >
-                    {Math.floor(ep.duration / 60) || ep.duration} mins
-                  </span>
-                )}
-                {ep.progressPercent !== undefined && ep.progressPercent > 0 && (
-                  <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full bg-blue-500 transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.max(0, ep.progressPercent))}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 );

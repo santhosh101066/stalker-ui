@@ -87,6 +87,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     providerKey,
     setCwRefreshKey,
     loadEpgData,
+    handleLiveRefresh,
   } = useMediaLibrary(isVideoPlaying);
 
   const {
@@ -459,6 +460,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               streamUrl={streamUrl}
               historyLength={history.length}
               handleBack={handleBack}
+              onLiveRefresh={handleLiveRefresh}
+              isLoading={loading}
               isTizen={isTizen}
             />
 
@@ -491,6 +494,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 isCategoriesOpen={isCategoriesOpen}
                 setIsCategoriesOpen={setIsCategoriesOpen}
                 onDeleteProgress={handleDeleteProgress}
+                onDismissProgress={() => setCwRefreshKey((prev) => prev + 1)}
               />
             </main>
           </div>
