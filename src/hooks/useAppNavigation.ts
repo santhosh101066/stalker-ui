@@ -118,11 +118,11 @@ export function useAppNavigation(
       startTime?: number,
       endTime?: number,
       resumeTime?: number
-    ) => {
+    ): Promise<boolean> => {
       if (contentType === 'tv' || item.tv_genre_id) {
         if (!item.cmd) {
           toast.error('Channel has no command to play.');
-          return;
+          return false;
         }
         const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
         let channelUrl = item.cmd;
@@ -146,7 +146,7 @@ export function useAppNavigation(
             ? channelUrl
             : buildProxiedUrl(channelUrl)
         );
-        return;
+        return true;
       }
 
       setIsResolving(true);
@@ -224,7 +224,7 @@ export function useAppNavigation(
                   proxied,
                   resolvedResumeTime
                 );
-                return;
+                return true;
               } catch (directErr) {
                 console.warn(
                   'Direct resolveStreamUrl failed for episode, trying getMedia:',
@@ -297,11 +297,12 @@ export function useAppNavigation(
             );
 
             openPlayer(enrichedItem as any, raw, proxied, resolvedResumeTime);
+            return true;
           } catch (err) {
             console.error(err);
             toast.error('Could not fetch stream URL.');
+            return false;
           }
-          return;
         }
 
         const isInsideMovieCategory =
@@ -358,7 +359,7 @@ export function useAppNavigation(
                         enrichedEp.series_number
                       );
                       openPlayer(enrichedEp, raw, proxied, resolvedResumeTime);
-                      return;
+                      return true;
                     }
                   }
                   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -374,7 +375,7 @@ export function useAppNavigation(
                     isPortal
                   );
                   openPlayer(finalMovieItem, raw, proxied, resolvedResumeTime);
-                  return;
+                  return true;
                 }
               } catch (mediaErr) {
                 console.warn(
@@ -387,15 +388,17 @@ export function useAppNavigation(
             // Direct resolution (Xtream/M3U or portals where getMedia returned no child files)
             const { raw, proxied } = await resolveStreamUrl(item, isPortal);
             openPlayer(item as any, raw, proxied, resolvedResumeTime);
-            return;
+            return true;
           } catch (err) {
             console.error(err);
             toast.error('Could not fetch stream details.');
+            return false;
           }
-          return;
         }
+        return false;
       } catch (err) {
         console.error('Failed to start playback:', err);
+        return false;
       } finally {
         setIsResolving(false);
       }
@@ -473,7 +476,27 @@ export function useAppNavigation(
           (item as any).season_id !== undefined ||
           (item as any).series_id !== undefined;
 
-        if (isEpisodeCWT && mainSeriesId) {
+        const playbackItem: MediaItem = {
+          ...item,
+          id: playbackId,
+          cmd: savedCmd,
+          series_number: savedSeriesNumber,
+          series_id: isEpisodeCWT ? mainSeriesId : undefined,
+          season_id: isEpisodeCWT ? activeSeasonId : undefined,
+          is_episode: isEpisodeCWT ? 1 : item.is_episode,
+          title: item.title || item.name,
+          name: item.name || item.title,
+        };
+
+        // Resolve & open player first so a failed stream never leaves the user on an empty page
+        const started = await startPlayback(
+          playbackItem,
+          undefined,
+          undefined,
+          savedResumeTime
+        );
+
+        if (started && isEpisodeCWT && mainSeriesId) {
           const seriesObj = {
             ...item,
             id: mainSeriesId,
@@ -491,7 +514,7 @@ export function useAppNavigation(
           const targetContentType: 'movie' | 'series' =
             (item as any).contentType === 'movies' ||
             (item as any).contentType === 'movie' ||
-            (contentType === 'movie' && !(item as any).series_id)
+            contentType === 'movie'
               ? 'movie'
               : 'series';
 
@@ -530,21 +553,6 @@ export function useAppNavigation(
           };
           fetchData(episodeContext, targetContentType);
         }
-
-        const playbackItem: MediaItem = {
-          ...item,
-          id: playbackId,
-          cmd: savedCmd,
-          series_number: savedSeriesNumber,
-          series_id: isEpisodeCWT ? mainSeriesId : undefined,
-          season_id: isEpisodeCWT ? activeSeasonId : undefined,
-          is_episode: isEpisodeCWT ? 1 : item.is_episode,
-          title: item.title || item.name,
-          name: item.name || item.title,
-        };
-
-        // Align launching with exact same flow/handler as details launch
-        await startPlayback(playbackItem, undefined, undefined, savedResumeTime);
       } catch (err) {
         console.error('Failed in playContinueWatching:', err);
       } finally {

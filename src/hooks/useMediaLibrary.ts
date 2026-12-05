@@ -254,6 +254,40 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               category: newContext.category || undefined,
               ...(options?.live ? { live: 'true' } : {}),
             });
+            if (!response.data?.length && newContext.page === 1) {
+              const vodRes = await getMedia({
+                movieId: newContext.movieId,
+                seasonId: newContext.seasonId,
+                page: newContext.page,
+                pageAtaTime: 1,
+                category: newContext.category || '*',
+                ...(options?.live ? { live: 'true' } : {}),
+              }).catch(() => null);
+              if (vodRes?.data?.length) {
+                response = vodRes;
+              } else if (String(newContext.seasonId) === '1') {
+                const seasonsRes = await getMedia({
+                  movieId: newContext.movieId,
+                  category: newContext.category || '*',
+                }).catch(() => null);
+                const firstSeason =
+                  seasonsRes?.data?.find((s: MediaItem) => s.is_season) ||
+                  seasonsRes?.data?.[0];
+                if (firstSeason?.id && String(firstSeason.id) !== '1') {
+                  const epRes = await getMedia({
+                    movieId: newContext.movieId,
+                    seasonId: firstSeason.id,
+                    page: 1,
+                    pageAtaTime: 1,
+                    category: newContext.category || '*',
+                  }).catch(() => null);
+                  if (epRes?.data?.length) {
+                    response = epRes;
+                    newContext = { ...newContext, seasonId: firstSeason.id };
+                  }
+                }
+              }
+            }
           }
           // 2. SECOND Priority: Check if movieId exists (Load Seasons)
           else if (newContext.movieId) {
@@ -262,6 +296,16 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               category: newContext.category || undefined,
               ...(options?.live ? { live: 'true' } : {}),
             });
+            if (!response.data?.length && newContext.page === 1) {
+              const vodRes = await getMedia({
+                movieId: newContext.movieId,
+                category: newContext.category || '*',
+                ...(options?.live ? { live: 'true' } : {}),
+              }).catch(() => null);
+              if (vodRes?.data?.length) {
+                response = vodRes;
+              }
+            }
           }
           // 3. LAST Priority: Load main series list
           else {

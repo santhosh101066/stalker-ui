@@ -230,19 +230,48 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       mediaId &&
       seasonId
     ) {
-      const fetchEpisodes = contentType === 'movie' ? getMedia : getSeries;
-      fetchEpisodes({
-        movieId: mediaId,
-        seasonId,
-        page: 1,
-        pageAtaTime: 1,
-      })
-        .then((res) => {
+      const primaryFetch = contentType === 'movie' ? getMedia : getSeries;
+      const fallbackFetch = contentType === 'movie' ? getSeries : getMedia;
+      (async () => {
+        try {
+          let res = await primaryFetch({
+            movieId: mediaId,
+            seasonId,
+            page: 1,
+            pageAtaTime: 1,
+          }).catch(() => null);
+          if (!res?.data?.length) {
+            res = await fallbackFetch({
+              movieId: mediaId,
+              seasonId,
+              page: 1,
+              pageAtaTime: 1,
+              category: '*',
+            }).catch(() => null);
+          }
+          if (!res?.data?.length && String(seasonId) === '1') {
+            const seasonsRes = await getMedia({
+              movieId: mediaId,
+              category: '*',
+            }).catch(() => null);
+            const firstSeason =
+              seasonsRes?.data?.find((s: any) => s.is_season) ||
+              seasonsRes?.data?.[0];
+            if (firstSeason?.id && String(firstSeason.id) !== '1') {
+              res = await getMedia({
+                movieId: mediaId,
+                seasonId: firstSeason.id,
+                page: 1,
+                pageAtaTime: 1,
+                category: '*',
+              }).catch(() => null);
+            }
+          }
           if (res?.data) setLocalEpisodes(res.data);
-        })
-        .catch((err) => {
+        } catch (err) {
           console.error('Failed to fetch episodes in VideoProvider:', err);
-        });
+        }
+      })();
     } else {
       setLocalEpisodes([]);
     }

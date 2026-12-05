@@ -183,7 +183,7 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
 
             items.push({
               id: displayId.toString(),
-              series_id: isSeries ? entry.mediaId : undefined,
+              series_id: isSeries ? seriesId : undefined,
               season_id: isSeries ? entry.seasonId || undefined : undefined,
 
               title: isSeries
