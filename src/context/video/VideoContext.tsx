@@ -38,6 +38,7 @@ interface VideoProviderProps {
   itemId?: string | null;
   seasonId?: string | null;
   categoryId?: string | null;
+  context?: any;
   contentType: 'movie' | 'series' | 'tv';
   mediaId?: string | null;
   item?: any;
@@ -77,6 +78,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   itemId,
   seasonId,
   categoryId,
+  context,
   channelInfo,
   previewChannelInfo,
   epgData,
@@ -230,8 +232,10 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       mediaId &&
       seasonId
     ) {
-      const primaryFetch = contentType === 'movie' ? getMedia : getSeries;
-      const fallbackFetch = contentType === 'movie' ? getSeries : getMedia;
+      const preferVod =
+        contentType === 'movie' || context?.contentType === 'movie';
+      const primaryFetch = preferVod ? getMedia : getSeries;
+      const fallbackFetch = preferVod ? getSeries : getMedia;
       (async () => {
         try {
           let res = await primaryFetch({
