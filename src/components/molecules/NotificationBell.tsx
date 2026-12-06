@@ -207,7 +207,11 @@ export const NotificationBell: React.FC = () => {
           );
         }, 120);
       } else {
-        window.dispatchEvent(new CustomEvent('app-catalog-refresh'));
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('app-catalog-refresh', { detail: meta })
+          );
+        }, 80);
       }
     } else if (meta.action === 'open_ai') {
       window.dispatchEvent(new CustomEvent('app-open-ai'));

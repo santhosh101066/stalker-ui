@@ -167,9 +167,37 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       }
     };
     window.addEventListener('app-open-notification-media', handleOpenNotifMedia);
-    return () =>
+    const handleCatalogRefresh = (e: Event) => {
+      const detail = (e as CustomEvent<Record<string, any>>).detail || {};
+      const targetType: 'movie' | 'series' =
+        Number(detail.newSeries || 0) > 0 && Number(detail.newMovies || 0) === 0
+          ? 'series'
+          : 'movie';
+      if (contentType !== targetType) {
+        handleContentTypeChange(targetType);
+      } else {
+        fetchData(
+          {
+            ...context,
+            category: '*',
+            movieId: null,
+            seasonId: null,
+            search: '',
+            page: 1,
+            sort: 'latest',
+            contentType: targetType,
+          },
+          targetType
+        );
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('app-catalog-refresh', handleCatalogRefresh);
+    return () => {
       window.removeEventListener('app-open-notification-media', handleOpenNotifMedia);
-  }, [handleItemClick, handleSearch]);
+      window.removeEventListener('app-catalog-refresh', handleCatalogRefresh);
+    };
+  }, [handleItemClick, handleSearch, contentType, context, fetchData, handleContentTypeChange]);
 
   const onClearWatched = useCallback(
     () => handleClearWatched(setConfirmModal),
