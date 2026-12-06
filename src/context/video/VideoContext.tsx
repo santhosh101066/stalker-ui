@@ -222,7 +222,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
   // --- Episodes Fetch ---
   useEffect(() => {
-    if (incomingEpisodes && incomingEpisodes.length > 0) {
+    // If incomingEpisodes already contains the full single-page season, reuse it
+    if (incomingEpisodes && incomingEpisodes.length > 0 && incomingEpisodes.length < 14) {
       setLocalEpisodes([]);
       return;
     }
@@ -232,27 +233,37 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       mediaId &&
       seasonId
     ) {
+      let cancelled = false;
       const preferVod =
         contentType === 'movie' || context?.contentType === 'movie';
       const primaryFetch = preferVod ? getMedia : getSeries;
       const fallbackFetch = preferVod ? getSeries : getMedia;
+
       (async () => {
         try {
+          let activeFetch = primaryFetch;
+          let activeSeasonId: string | number = seasonId;
+          let extraParams: Record<string, any> = {};
+
           let res = await primaryFetch({
             movieId: mediaId,
-            seasonId,
+            seasonId: activeSeasonId,
             page: 1,
             pageAtaTime: 1,
           }).catch(() => null);
+
           if (!res?.data?.length) {
+            activeFetch = fallbackFetch;
+            extraParams = { category: '*' };
             res = await fallbackFetch({
               movieId: mediaId,
-              seasonId,
+              seasonId: activeSeasonId,
               page: 1,
               pageAtaTime: 1,
               category: '*',
             }).catch(() => null);
           }
+
           if (!res?.data?.length && String(seasonId) === '1') {
             const seasonsRes = await getMedia({
               movieId: mediaId,
@@ -262,25 +273,85 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
               seasonsRes?.data?.find((s: any) => s.is_season) ||
               seasonsRes?.data?.[0];
             if (firstSeason?.id && String(firstSeason.id) !== '1') {
+              activeFetch = getMedia;
+              activeSeasonId = firstSeason.id;
+              extraParams = { category: '*' };
               res = await getMedia({
                 movieId: mediaId,
-                seasonId: firstSeason.id,
+                seasonId: activeSeasonId,
                 page: 1,
                 pageAtaTime: 1,
                 category: '*',
               }).catch(() => null);
             }
           }
-          if (res?.data) setLocalEpisodes(res.data);
+
+          if (cancelled || !res?.data?.length) return;
+
+          setLocalEpisodes(res.data);
+
+          const totalItems = Number(res.total_items || 0);
+          const pageSize = res.data.length;
+          if (totalItems > pageSize && pageSize > 0) {
+            const totalPages = Math.min(Math.ceil(totalItems / pageSize), 25);
+            const allEpisodes: any[] = [...res.data];
+            const seenKeys = new Set<string>(
+              res.data.map((ep: any, idx: number) =>
+                String(ep?.id ?? ep?.series_number ?? `p1_${idx}`)
+              )
+            );
+
+            const BATCH_SIZE = 4;
+            for (let startPage = 2; startPage <= totalPages; startPage += BATCH_SIZE) {
+              if (cancelled) return;
+              const pageNums: number[] = [];
+              for (
+                let p = startPage;
+                p < startPage + BATCH_SIZE && p <= totalPages;
+                p++
+              ) {
+                pageNums.push(p);
+              }
+              const pageResults = await Promise.all(
+                pageNums.map((p) =>
+                  activeFetch({
+                    movieId: mediaId,
+                    seasonId: activeSeasonId,
+                    page: p,
+                    pageAtaTime: 1,
+                    ...extraParams,
+                  }).catch(() => null)
+                )
+              );
+              for (const pageRes of pageResults) {
+                const list = pageRes?.data || [];
+                for (let i = 0; i < list.length; i++) {
+                  const ep = list[i];
+                  const key = String(ep?.id ?? ep?.series_number ?? `${startPage}_${i}`);
+                  if (!seenKeys.has(key)) {
+                    seenKeys.add(key);
+                    allEpisodes.push(ep);
+                  }
+                }
+              }
+            }
+
+            if (!cancelled && allEpisodes.length > res.data.length) {
+              setLocalEpisodes(allEpisodes);
+            }
+          }
         } catch (err) {
           console.error('Failed to fetch episodes in VideoProvider:', err);
         }
       })();
+
+      return () => {
+        cancelled = true;
+      };
     } else {
       setLocalEpisodes([]);
     }
-  }, [contentType, mediaId, seasonId, incomingEpisodes]);
-
+  }, [contentType, mediaId, seasonId, incomingEpisodes, context?.contentType]);
   const episodes = useMemo(() => {
     return (
       (localEpisodes && localEpisodes.length > 0
