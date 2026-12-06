@@ -65,9 +65,13 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
 
   useEffect(() => {
     if (open && listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight;
+      requestAnimationFrame(() => {
+        if (listRef.current) {
+          listRef.current.scrollTop = listRef.current.scrollHeight;
+        }
+      });
     }
-  }, [messages, open, sending]);
+  }, [messages, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -262,7 +266,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
       )}
 
       {open && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[min(38rem,calc(100vh-2rem))] w-[min(27rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#10121c] text-left shadow-2xl shadow-black/80">
+        <div className="fixed inset-x-2 bottom-2 z-50 flex h-[min(38rem,calc(100dvh-1rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#10121c] text-left shadow-2xl shadow-black/80 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[27rem]">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 bg-[#151826] px-4 py-3">
             <div className="flex items-center gap-2">
@@ -571,8 +575,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
                 }
               }}
               placeholder="Search movies, series, or ask AI..."
-              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none"
-              disabled={sending}
+              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-base text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none sm:text-xs"
+              readOnly={sending}
             />
             <button
               type="submit"
