@@ -74,6 +74,12 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
   }, [messages, open]);
 
   useEffect(() => {
+    const handleOpenAi = () => setOpen(true);
+    window.addEventListener('app-open-ai', handleOpenAi);
+    return () => window.removeEventListener('app-open-ai', handleOpenAi);
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

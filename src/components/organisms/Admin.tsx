@@ -36,6 +36,7 @@ import {
   type CatalogStatusResponse,
   type NotificationType,
 } from '@/services/services';
+import { useLocation } from 'react-router-dom';
 import { api } from '@/services/api';
 import { getChannelGroups } from '@/services/services';
 import ProfileManager from '@/components/organisms/ProfileManager';
@@ -94,10 +95,33 @@ interface AdminProps {
 const Admin: React.FC<AdminProps> = ({ onBack }) => {
   const { logout } = useAuth();
   const { socket } = useSocket();
+  const location = useLocation();
   const isAuthenticated = true;
-  const [activeTab, setActiveTab] = useState<
-    'profiles' | 'users' | 'error-reports' | 'config' | 'logs' | 'carousel'
-  >('profiles');
+  type AdminTab = 'profiles' | 'users' | 'error-reports' | 'config' | 'logs' | 'carousel';
+  const getTabFromSearch = (search: string): AdminTab => {
+    const t = new URLSearchParams(search).get('tab');
+    if (
+      t === 'profiles' ||
+      t === 'users' ||
+      t === 'error-reports' ||
+      t === 'config' ||
+      t === 'logs' ||
+      t === 'carousel'
+    ) {
+      return t;
+    }
+    return 'profiles';
+  };
+  const [activeTab, setActiveTab] = useState<AdminTab>(() =>
+    getTabFromSearch(location.search)
+  );
+
+  useEffect(() => {
+    const t = new URLSearchParams(location.search).get('tab');
+    if (t) {
+      setActiveTab(getTabFromSearch(location.search));
+    }
+  }, [location.search]);
   const [serverLogs, setServerLogs] = useState<
     { level: string; message: string; timestamp: string }[]
   >([]);

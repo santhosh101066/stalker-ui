@@ -178,13 +178,40 @@ export const NotificationBell: React.FC = () => {
     };
   }, [open]);
 
+  const getActionLabel = (item: NotificationItem): string | null => {
+    const meta = (item.meta || {}) as Record<string, unknown>;
+    if (item.type === 'report' && user?.role === 'admin') return 'Review report';
+    if (item.type === 'device' && user?.role === 'admin') return 'View sessions';
+    if (item.type === 'new_content') {
+      return meta.rawData || meta.mediaId || meta.title ? 'View title' : 'Browse catalog';
+    }
+    if (meta.action === 'open_ai') return 'Ask AI';
+    if (meta.action === 'welcome_back') return 'Browse';
+    return null;
+  };
+
   const handleNotificationClick = async (item: NotificationItem) => {
     await handleMarkRead(item);
     setOpen(false);
+    const meta = (item.meta || {}) as Record<string, unknown>;
     if (item.type === 'report' && user?.role === 'admin') {
-      navigate('/admin');
+      navigate('/admin?tab=error-reports');
+    } else if (item.type === 'device' && user?.role === 'admin') {
+      navigate('/admin?tab=users');
     } else if (item.type === 'new_content') {
-      window.dispatchEvent(new CustomEvent('app-catalog-refresh'));
+      navigate('/');
+      if (meta.rawData || meta.title) {
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('app-open-notification-media', { detail: meta })
+          );
+        }, 120);
+      } else {
+        window.dispatchEvent(new CustomEvent('app-catalog-refresh'));
+      }
+    } else if (meta.action === 'open_ai') {
+      window.dispatchEvent(new CustomEvent('app-open-ai'));
+    } else if (meta.action === 'welcome_back') {
       navigate('/');
     }
   };
@@ -338,6 +365,7 @@ export const NotificationBell: React.FC = () => {
               items.map((item) => {
                 const badge = getTypeBadge(item.type);
                 const Icon = badge.icon;
+                const actionLabel = getActionLabel(item);
                 return (
                   <div
                     key={item.id}
@@ -350,12 +378,15 @@ export const NotificationBell: React.FC = () => {
                         handleNotificationClick(item);
                       }
                     }}
-                    className={`group relative flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-all duration-150 hover:-translate-y-[1px] hover:border-white/20 hover:shadow-lg ${
+                    className={`group relative flex w-full cursor-pointer items-start gap-3 overflow-hidden rounded-xl border p-3 text-left transition-all duration-150 hover:-translate-y-[1px] hover:border-white/20 hover:shadow-lg ${
                       !item.isRead
                         ? 'border-blue-500/25 bg-gradient-to-r from-blue-500/[0.12] via-[#151929] to-[#131724] shadow-sm'
                         : 'border-white/[0.06] bg-white/[0.03] hover:bg-white/[0.06]'
                     }`}
                   >
+                    {!item.isRead && (
+                      <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)]" />
+                    )}
                     <div
                       className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border shadow-inner ${badge.className}`}
                     >
@@ -377,6 +408,13 @@ export const NotificationBell: React.FC = () => {
                       <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-400">
                         {item.message}
                       </p>
+                      {actionLabel && (
+                        <div className="mt-2 flex items-center">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-indigo-300 transition-colors group-hover:border-indigo-400/30 group-hover:bg-indigo-500/15 group-hover:text-indigo-200">
+                            {actionLabel} →
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-shrink-0 items-center gap-1.5 pt-0.5">
                       {!item.isRead && (

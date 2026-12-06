@@ -149,6 +149,28 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     [contentType, handleContentTypeChange, handleItemClick]
   );
 
+  React.useEffect(() => {
+    const handleOpenNotifMedia = (e: Event) => {
+      const detail = (e as CustomEvent<Record<string, any>>).detail;
+      if (!detail) return;
+      if (detail.rawData) {
+        const mediaItem = detail.rawData as MediaItem;
+        if (Number(mediaItem.is_series) === 1 || detail.mediaType === 'series') {
+          handleItemClick({ ...mediaItem, is_series: 1 });
+        } else {
+          setDetailItem(mediaItem);
+        }
+        return;
+      }
+      if (detail.title) {
+        handleSearch(String(detail.title));
+      }
+    };
+    window.addEventListener('app-open-notification-media', handleOpenNotifMedia);
+    return () =>
+      window.removeEventListener('app-open-notification-media', handleOpenNotifMedia);
+  }, [handleItemClick, handleSearch]);
+
   const onClearWatched = useCallback(
     () => handleClearWatched(setConfirmModal),
     [handleClearWatched]
