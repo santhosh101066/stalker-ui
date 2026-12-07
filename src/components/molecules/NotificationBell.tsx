@@ -41,7 +41,25 @@ const formatRelativeTime = (iso: string): string => {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const formatIstDateTime = (iso: string): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })} IST`;
 };
 
 const formatBytes = (bytes?: number | null): string => {
@@ -105,6 +123,7 @@ export const NotificationBell: React.FC = () => {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [downloads, setDownloads] = useState<DownloadJob[]>([]);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -377,6 +396,7 @@ export const NotificationBell: React.FC = () => {
 
   const handleRemoveDownload = async (jobId: string) => {
     const prev = downloads;
+    setConfirmDeleteId(null);
     setDownloads((curr) => curr.filter((j) => j.id !== jobId));
     try {
       await deleteDownloadJob(jobId);
@@ -672,7 +692,9 @@ export const NotificationBell: React.FC = () => {
 
                         <button
                           type="button"
-                          onClick={() => handleRemoveDownload(job.id)}
+                          onClick={() =>
+                            setConfirmDeleteId((curr) => (curr === job.id ? null : job.id))
+                          }
                           className="rounded-lg p-1 text-gray-500 transition-colors hover:bg-white/10 hover:text-white"
                           title={isActive ? 'Cancel download' : 'Remove'}
                           aria-label={isActive ? 'Cancel download' : 'Remove'}
@@ -680,6 +702,30 @@ export const NotificationBell: React.FC = () => {
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
+
+                      {confirmDeleteId === job.id && (
+                        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5">
+                          <span className="text-[11px] font-medium text-rose-200">
+                            {isActive ? 'Cancel this download?' : 'Remove this download?'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDownload(job.id)}
+                              className="rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-rose-500"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-gray-300 transition-colors hover:bg-white/10"
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {isActive && (
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
@@ -693,6 +739,12 @@ export const NotificationBell: React.FC = () => {
                       {job.status === 'failed' && job.error && (
                         <p className="mt-1.5 line-clamp-2 text-[10px] text-rose-300/90">
                           {job.error}
+                        </p>
+                      )}
+
+                      {job.status === 'ready' && job.expiresAt && (
+                        <p className="mt-1 text-[10px] text-gray-500">
+                          Expires {formatIstDateTime(job.expiresAt)}
                         </p>
                       )}
 

@@ -746,9 +746,23 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               }
 
               const targetId = downloadItem.id || item.id;
-              const downloadTitle = String(
+              const epTitle = String(
                 item.title || item.name || detailItem?.title || detailItem?.name || ''
               ).trim();
+              const rawSeriesName = String(
+                (item as any).series_title ||
+                  (item as any).seriesTitle ||
+                  context.parentTitle ||
+                  ''
+              ).trim();
+              const ignoredParents = new Set(['movies', 'series', 'live tv', 'all', 'tv']);
+              const downloadTitle =
+                item.is_episode &&
+                rawSeriesName &&
+                !ignoredParents.has(rawSeriesName.toLowerCase()) &&
+                !epTitle.toLowerCase().startsWith(rawSeriesName.toLowerCase())
+                  ? `${rawSeriesName} - ${epTitle}`
+                  : epTitle;
 
               const res = await enqueueDownload({
                 id: targetId,
