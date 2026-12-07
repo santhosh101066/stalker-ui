@@ -12,6 +12,7 @@ import VideoPlayer from '@/components/organisms/VideoPlayer';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import MainContentGrid from '@/components/organisms/MainContentGrid';
 import DetailModal from '@/components/organisms/DetailModal';
+import TvGroupSelectorModal from '@/components/organisms/TvGroupSelectorModal';
 import { AiChatDrawer } from '@/components/organisms/AiChatDrawer';
 import { ReloadPrompt } from '@/components/organisms/ReloadPrompt';
 
@@ -39,6 +40,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
   const isTizen = isTizenDevice();
   const [detailItem, setDetailItem] = useState<MediaItem | null>(null);
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
+  const [isTvGroupsOpen, setIsTvGroupsOpen] = useState(false);
   // Track whether the detail modal pushed its own history entry
   const detailHistoryPushed = React.useRef(false);
   const [confirmModal, setConfirmModal] = useState({
@@ -683,6 +685,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 setIsCategoriesOpen={setIsCategoriesOpen}
                 onDeleteProgress={handleDeleteProgress}
                 onDismissProgress={() => setCwRefreshKey((prev) => prev + 1)}
+                onOpenManageTvGroups={() => setIsTvGroupsOpen(true)}
               />
             </main>
           </div>
@@ -774,6 +777,11 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           </p>
         </div>
       )}
+      <TvGroupSelectorModal
+        isOpen={isTvGroupsOpen}
+        onClose={() => setIsTvGroupsOpen(false)}
+        onSaveSuccess={() => fetchData(context, 'tv')}
+      />
       {!streamUrl && !isTizen && (
         <AiChatDrawer onSelectMedia={handleAiSelectMedia} />
       )}

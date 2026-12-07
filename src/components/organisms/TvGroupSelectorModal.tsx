@@ -1,9 +1,18 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { getChannelGroups } from '@/services/services';
 import type { ChannelGroup } from '@/types';
 import { toast } from 'react-toastify';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
+
+const PREFERRED_LANGUAGES = [
+  'Tamil',
+  'Hindi',
+  'Telugu',
+  'Malayalam',
+  'Kannada',
+  'English',
+];
 
 interface TvGroupSelectorModalProps {
   isOpen: boolean;
@@ -19,9 +28,11 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
   const { user, updatePreferences } = useAuth();
   const [allGroups, setAllGroups] = useState<ChannelGroup[]>([]);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [preferredLanguage, setPreferredLanguage] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  
+
   const modalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -29,18 +40,33 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
 
     const loadAllGroups = async () => {
       setLoading(true);
+      setSearchQuery('');
+      const prefLang = String(user?.preferences?.preferredLanguage || '').trim();
+      setPreferredLanguage(prefLang);
       try {
         const response = await getChannelGroups(true);
         // Exclude system groups and censored (adult) groups if adult is disabled
         const filtered = (response.data || []).filter(
-          (g) => g.id !== 'all' && g.id !== 'fav' && g.id !== 'recent' && g.censored != 1
+          (g) =>
+            g.id !== 'all' &&
+            g.id !== 'fav' &&
+            g.id !== 'recent' &&
+            g.censored != 1
         );
         setAllGroups(filtered);
-        
+
         // Initialize user preferences
         const userPrefsGroups = user?.preferences?.groups;
         if (Array.isArray(userPrefsGroups)) {
           setSelectedGroups(userPrefsGroups);
+        } else if (prefLang) {
+          const langLower = prefLang.toLowerCase();
+          const langMatches = filtered
+            .filter((g) => g.title.toLowerCase().includes(langLower))
+            .map((g) => g.title);
+          setSelectedGroups(
+            langMatches.length > 0 ? langMatches : filtered.map((g) => g.title)
+          );
         } else {
           // If user hasn't configured groups, check all groups by default
           setSelectedGroups(filtered.map((g) => g.title));
@@ -56,6 +82,12 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
     loadAllGroups();
   }, [isOpen, user]);
 
+  const visibleGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allGroups;
+    return allGroups.filter((g) => g.title.toLowerCase().includes(q));
+  }, [allGroups, searchQuery]);
+
   const handleToggleGroup = (title: string) => {
     setSelectedGroups((prev) =>
       prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title]
@@ -66,6 +98,19 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
     setSelectedGroups(allGroups.map((g) => g.title));
   };
 
+  const handleSelectByLanguage = (lang: string) => {
+    if (!lang) return;
+    const langLower = lang.toLowerCase();
+    const matches = allGroups
+      .filter((g) => g.title.toLowerCase().includes(langLower))
+      .map((g) => g.title);
+    if (matches.length === 0) {
+      toast.info(`No TV groups found matching "${lang}".`);
+      return;
+    }
+    setSelectedGroups(matches);
+  };
+
   const handleClearAll = () => {
     setSelectedGroups([]);
   };
@@ -73,8 +118,11 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
   const handleSave = async () => {
     setSaving(true);
     try {
-      await updatePreferences({ groups: selectedGroups });
-      toast.success('TV Groups updated successfully!');
+      await updatePreferences({
+        groups: selectedGroups,
+        preferredLanguage,
+      });
+      toast.success('TV preferences updated successfully!');
       onSaveSuccess?.();
       onClose();
     } catch (error) {
@@ -88,22 +136,22 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
       <div
         ref={modalRef}
-        className="w-full max-w-lg scale-100 rounded-2xl border border-slate-800 bg-[#0e1726]/95 p-6 shadow-2xl backdrop-blur-md flex flex-col max-h-[85vh]"
+        className="flex max-h-[88vh] w-full max-w-lg scale-100 flex-col rounded-2xl border border-slate-800 bg-[#0e1726]/95 p-4 shadow-2xl backdrop-blur-md sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="group-selector-title"
       >
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-          <h3 id="group-selector-title" className="text-xl font-bold text-white">
+        <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-3">
+          <h3 id="group-selector-title" className="text-lg font-bold text-white sm:text-xl">
             Manage TV Groups
           </h3>
           <button
             onClick={onClose}
             data-focusable="true"
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-slate-800 hover:text-white transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-800 [&.focused]:text-white"
+            className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-800 [&.focused]:text-white"
             aria-label="Close"
           >
             <svg
@@ -123,8 +171,8 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
           </button>
         </div>
 
-        <p className="text-sm text-gray-400 mb-4">
-          Select which TV channel groups you want to see. Deselected groups and their channels will be hidden.
+        <p className="mb-3 text-xs text-gray-400 sm:text-sm">
+          Customize which TV channel groups appear in your TV section and set your preferred language.
         </p>
 
         {loading ? (
@@ -133,12 +181,59 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex justify-start gap-2 mb-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/80 px-2.5 py-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Language
+                </span>
+                <select
+                  value={preferredLanguage}
+                  onChange={(e) => setPreferredLanguage(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-blue-300 focus:outline-none"
+                  aria-label="Preferred language"
+                >
+                  <option value="" className="bg-gray-900 text-gray-300">
+                    Any
+                  </option>
+                  {PREFERRED_LANGUAGES.map((lang) => (
+                    <option
+                      key={lang}
+                      value={lang}
+                      className="bg-gray-900 text-white"
+                    >
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {preferredLanguage && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectByLanguage(preferredLanguage)}
+                  className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-200 transition-colors hover:bg-indigo-500/30 hover:text-white"
+                >
+                  Select {preferredLanguage} Groups
+                </button>
+              )}
+            </div>
+
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[160px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter TV groups..."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900/70 py-1.5 pl-8 pr-3 text-xs text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
               <button
                 type="button"
                 onClick={handleSelectAll}
                 data-focusable="true"
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-300 hover:bg-slate-700 hover:text-white transition-colors focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-700 [&.focused]:text-white"
+                className="rounded-lg border border-slate-700 bg-slate-800/50 px-2.5 py-1.5 text-xs font-semibold text-gray-300 transition-colors hover:bg-slate-700 hover:text-white focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-700 [&.focused]:text-white"
               >
                 Select All
               </button>
@@ -146,19 +241,19 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
                 type="button"
                 onClick={handleClearAll}
                 data-focusable="true"
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/50 text-gray-300 hover:bg-slate-700 hover:text-white transition-colors focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-700 [&.focused]:text-white"
+                className="rounded-lg border border-slate-700 bg-slate-800/50 px-2.5 py-1.5 text-xs font-semibold text-gray-300 transition-colors hover:bg-slate-700 hover:text-white focus:ring-1 focus:ring-indigo-500 [&.focused]:bg-slate-700 [&.focused]:text-white"
               >
                 Clear All
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 border border-slate-800 rounded-xl bg-slate-950/40 p-3 mb-6 grid grid-cols-1 sm:grid-cols-2 gap-2 min-h-[200px]">
-              {allGroups.length === 0 ? (
-                <div className="col-span-full flex items-center justify-center text-gray-500 py-8 text-sm">
+            <div className="mb-4 grid min-h-[200px] flex-1 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/40 p-3 pr-1 sm:grid-cols-2">
+              {visibleGroups.length === 0 ? (
+                <div className="col-span-full flex items-center justify-center py-8 text-sm text-gray-500">
                   No TV Groups available.
                 </div>
               ) : (
-                allGroups.map((group) => {
+                visibleGroups.map((group) => {
                   const isChecked = selectedGroups.includes(group.title);
                   return (
                     <button
@@ -166,19 +261,19 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
                       key={group.id}
                       data-focusable="true"
                       onClick={() => handleToggleGroup(group.title)}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left cursor-pointer select-none transition-all duration-200 outline-none ${
+                      className={`flex cursor-pointer select-none items-center gap-3 rounded-xl border px-3 py-2.5 text-left outline-none transition-all duration-200 ${
                         isChecked
-                          ? 'bg-indigo-500/10 border-indigo-500/40 text-white'
-                          : 'bg-slate-900/40 border-slate-800 text-gray-400 hover:bg-slate-800/30'
+                          ? 'border-indigo-500/40 bg-indigo-500/10 text-white'
+                          : 'border-slate-800 bg-slate-900/40 text-gray-400 hover:bg-slate-800/30'
                       } focus:ring-1 focus:ring-indigo-500 [&.focused]:border-indigo-500 [&.focused]:bg-indigo-500/20 [&.focused]:text-white`}
                     >
                       <input
                         type="checkbox"
                         checked={isChecked}
                         readOnly
-                        className="h-4.5 w-4.5 rounded border-slate-800 bg-slate-900 text-indigo-600 pointer-events-none accent-indigo-500"
+                        className="h-4.5 w-4.5 pointer-events-none rounded border-slate-800 bg-slate-900 text-indigo-600 accent-indigo-500"
                       />
-                      <span className="text-sm font-semibold truncate">
+                      <span className="truncate text-sm font-semibold">
                         {group.title}
                       </span>
                     </button>
@@ -189,33 +284,38 @@ const TvGroupSelectorModal: React.FC<TvGroupSelectorModalProps> = ({
           </>
         )}
 
-        <div className="flex justify-end gap-3 border-t border-slate-800 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            data-focusable="true"
-            className="rounded-xl px-4 py-2.5 text-sm font-semibold text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:ring-1 focus:ring-slate-500 [&.focused]:bg-white/10 [&.focused]:text-white"
-            disabled={saving}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            data-focusable="true"
-            data-default-focus="true"
-            className="flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-900/20 hover:bg-indigo-500 transition-all disabled:opacity-50 focus:ring-2 focus:ring-indigo-400 [&.focused]:bg-indigo-500 [&.focused]:ring-2 [&.focused]:ring-indigo-400"
-            disabled={loading || saving}
-          >
-            {saving ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              'Save Changes'
-            )}
-          </button>
+        <div className="flex items-center justify-between gap-3 border-t border-slate-800 pt-3">
+          <span className="text-xs text-gray-400">
+            {selectedGroups.length} selected
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              data-focusable="true"
+              className="rounded-xl px-4 py-2 text-sm font-semibold text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:ring-1 focus:ring-slate-500 [&.focused]:bg-white/10 [&.focused]:text-white"
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              data-focusable="true"
+              data-default-focus="true"
+              className="flex items-center justify-center rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-900/20 transition-all hover:bg-indigo-500 focus:ring-2 focus:ring-indigo-400 disabled:opacity-50 [&.focused]:bg-indigo-500 [&.focused]:ring-2 [&.focused]:ring-indigo-400"
+              disabled={loading || saving}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                'Save Changes'
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

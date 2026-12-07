@@ -104,7 +104,7 @@ export const TVControls = React.memo(() => {
 
   return (
     <div
-      className={`${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute bottom-1 left-1 right-1 p-1 text-white md:bottom-4 md:left-4 md:right-4 md:p-2.5`}
+      className={`${controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'} absolute bottom-0.5 left-0.5 right-0.5 p-0.5 text-white md:bottom-4 md:left-4 md:right-4 md:p-2.5`}
     >
       <div className="rounded-lg border border-gray-700/80 bg-gray-800 bg-opacity-60 p-1 shadow-2xl md:p-2.5">
         <div className="mb-0.5 flex items-center justify-between md:mb-2">
@@ -113,24 +113,24 @@ export const TVControls = React.memo(() => {
               <img
                 src={channelImgSrc}
                 alt={activeChannel?.name || 'Channel Logo'}
-                className="mr-1.5 h-4 w-6 flex-shrink-0 rounded-sm bg-black object-contain p-px md:mr-3 md:h-10 md:w-12"
+                className="mr-1 h-3.5 w-5 flex-shrink-0 rounded-sm bg-black object-contain p-px md:mr-3 md:h-10 md:w-12"
               />
             )}
-            <span className="text-base font-bold md:text-2xl">
+            <span className="text-xs font-bold leading-tight md:text-2xl">
               {activeChannel?.number}
             </span>
-            <span className="ml-1.5 truncate text-sm font-semibold md:ml-4 md:text-xl">
+            <span className="ml-1 truncate text-[11px] font-semibold leading-tight md:ml-4 md:text-xl">
               {activeChannel?.name}
             </span>
           </div>
-          <div className="ml-1.5 flex-shrink-0 text-xs text-gray-200 md:ml-4 md:text-lg">
+          <div className="ml-1.5 flex-shrink-0 text-[10px] leading-tight text-gray-200 md:ml-4 md:text-lg">
             {liveTime}
           </div>
         </div>
 
-        <div className="ml-2 sm:ml-8 md:ml-16">
+        <div className="ml-1 sm:ml-6 md:ml-16">
           <div
-            className={`flex items-center justify-between rounded-sm p-1 px-2 md:p-1.5 md:px-3 ${
+            className={`flex items-center justify-between rounded-sm px-1.5 py-0.5 md:p-1.5 md:px-3 ${
               streamError
                 ? 'bg-amber-600/90 text-white shadow-sm'
                 : isRecovering
@@ -138,14 +138,14 @@ export const TVControls = React.memo(() => {
                   : 'bg-red-700 bg-opacity-80 text-white'
             }`}
           >
-            <span className="truncate text-[11px] font-semibold md:text-base">
+            <span className="truncate text-[10px] font-semibold leading-tight md:text-base">
               {streamError
                 ? `STB Notice: Channel unavailable (${streamError.includes('404') ? '404' : streamError.includes('403') ? '403' : 'Signal Loss'})`
                 : isRecovering
                   ? `STB Status: Connecting to stream... (${retryCount > 0 ? `Attempt ${retryCount}` : 'Establishing signal'})`
                   : currentProgName}
             </span>
-            <span className="ml-1.5 flex-shrink-0 text-[10px] md:text-sm">
+            <span className="ml-1.5 flex-shrink-0 text-[9px] leading-tight md:text-sm">
               {streamError
                 ? 'OFFLINE'
                 : isRecovering
@@ -154,13 +154,13 @@ export const TVControls = React.memo(() => {
             </span>
           </div>
 
-          <div className="flex items-center justify-between p-1 px-2 md:p-1.5 md:px-3">
-            <span className="truncate text-[11px] text-gray-200 md:text-base">
+          <div className="flex items-center justify-between px-1.5 py-px md:p-1.5 md:px-3">
+            <span className="truncate text-[10px] leading-tight text-gray-200 md:text-base">
               {streamError
                 ? 'Use Ch +/- (Page Up/Down) or Channel List to switch channels'
                 : nextProgName}
             </span>
-            <span className="ml-1.5 flex-shrink-0 text-[10px] text-gray-300 md:text-sm">
+            <span className="ml-1.5 flex-shrink-0 text-[9px] leading-tight text-gray-300 md:text-sm">
               {streamError ? '' : nextProgTime}
             </span>
           </div>
