@@ -137,6 +137,12 @@ export const useSocketStore = create<SocketState>((set, get) => ({
       );
     });
 
+    newSocket.on('download:progress', (data: unknown) => {
+      window.dispatchEvent(
+        new CustomEvent('download-progress', { detail: data })
+      );
+    });
+
     newSocket.on('disconnect', () => set({ isConnected: false }));
 
     set({ socket: newSocket });
@@ -150,6 +156,7 @@ export const useSocketStore = create<SocketState>((set, get) => ({
       newSocket.off('active_devices_list');
       newSocket.off('config_changed');
       newSocket.off('notification:new');
+      newSocket.off('download:progress');
       newSocket.disconnect();
       set({ socket: null, isConnected: false });
     };

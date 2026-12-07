@@ -705,4 +705,68 @@ export const executeAdminProposedAction = async (
   return response.data;
 };
 
+export type DownloadJobStatus =
+  | 'queued'
+  | 'downloading'
+  | 'muxing'
+  | 'ready'
+  | 'failed'
+  | 'expired';
+
+export interface DownloadJob {
+  id: string;
+  userId: number | null;
+  title: string;
+  mediaId: string | null;
+  isSeries: boolean;
+  series: string | null;
+  status: DownloadJobStatus;
+  progress: number;
+  downloadedSegments: number;
+  totalSegments: number;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  speedBps: number;
+  fileName: string | null;
+  fileSize: number | null;
+  error: string | null;
+  signedUrl: string | null;
+  expiresAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const enqueueDownload = async (payload: {
+  id?: string | number;
+  isSeries?: boolean;
+  series?: string;
+  cmd?: string;
+  title?: string;
+  path?: string;
+}): Promise<{ success: boolean; job: DownloadJob; deduplicated?: boolean }> => {
+  const response = await api.post<{
+    success: boolean;
+    job: DownloadJob;
+    deduplicated?: boolean;
+  }>('/v2/downloads', payload);
+  return response.data;
+};
+
+export const getDownloadJobs = async (): Promise<DownloadJob[]> => {
+  const response = await api.get<{
+    success: boolean;
+    jobs: DownloadJob[];
+  }>('/v2/downloads');
+  return response.data.jobs || [];
+};
+
+export const deleteDownloadJob = async (jobId: string): Promise<boolean> => {
+  const response = await api.delete<{ success: boolean }>(
+    `/v2/downloads/${encodeURIComponent(jobId)}`
+  );
+  return Boolean(response.data.success);
+};
+
+
 

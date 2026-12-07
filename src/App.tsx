@@ -5,7 +5,6 @@ import '@/App.css';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Loader2 } from 'lucide-react';
-import { URL_PATHS } from '@/services/api';
 
 import { Header } from '@/components/organisms/Header';
 import VideoPlayer from '@/components/organisms/VideoPlayer';
@@ -32,6 +31,7 @@ import {
   getMedia,
   getSeries,
   getChannels,
+  enqueueDownload,
   type CarouselSlide,
   deleteUserProgress,
 } from '@/services/services';
@@ -709,7 +709,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
           }}
           onDownload={async (item) => {
             try {
-              toast.info('Resolving download link...');
+              toast.info('Queueing download...');
               let downloadItem = item;
               if (item.is_episode && !isPortal && !(item as any).is_file) {
                 const res = await getMedia({
@@ -736,12 +736,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 }
               }
 
-              const isSeries = item.is_episode ? '1' : '0';
               const targetCmd = downloadItem.cmd || item.cmd;
-              const cmdParam = targetCmd
-                ? `&cmd=${encodeURIComponent(targetCmd)}`
-                : '';
-
               let seriesVal = '';
               if (item.series_number !== undefined) {
                 seriesVal = String(item.series_number);
@@ -750,29 +745,34 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               } else if (item.is_episode) {
                 seriesVal = '1';
               }
-              const seriesParam = seriesVal ? `&series=${seriesVal}` : '';
 
-              const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
               const targetId = downloadItem.id || item.id;
               const downloadTitle = String(
                 item.title || item.name || detailItem?.title || detailItem?.name || ''
               ).trim();
-              const titleParam = downloadTitle
-                ? `&title=${encodeURIComponent(downloadTitle)}`
-                : '';
-              const downloadUrl = `${baseUrl}/api/v2/download?id=${encodeURIComponent(targetId)}&isSeries=${isSeries}${seriesParam}${cmdParam}${titleParam}`;
 
-              const link = document.createElement('a');
-              link.href = downloadUrl;
-              link.download = downloadTitle || `media_${targetId}`;
-              link.style.display = 'none';
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              toast.success('Download started!');
+              const res = await enqueueDownload({
+                id: targetId,
+                isSeries: Boolean(item.is_episode),
+                series: seriesVal || undefined,
+                cmd: targetCmd || undefined,
+                title: downloadTitle || `media_${targetId}`,
+              });
+
+              window.dispatchEvent(
+                new CustomEvent('download-queued', { detail: res.job })
+              );
+
+              if (res.job.status === 'ready') {
+                toast.success('Download ready! Open the Downloads tab in the bell menu.');
+              } else if (res.deduplicated) {
+                toast.info('Already in download queue — check the Downloads tab.');
+              } else {
+                toast.success('Added to download queue!');
+              }
             } catch (err) {
               console.error(err);
-              toast.error('Failed to start download');
+              toast.error('Failed to queue download');
             }
           }}
         />
