@@ -14,9 +14,7 @@
   "dependencies": {
     "@types/hls.js": "^0.13.3",
     "@types/uuid": "^10.0.0",
-    "@vidstack/react": "^1.12.13",
     "hls.js": "^1.6.12",
-    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.555.0",
     "postcss": "^8.4.31",
     "postcss-import": "^16.1.1",
@@ -28,7 +26,6 @@
     "socket.io-client": "^4.8.3",
     "tailwindcss": "^3.4.1",
     "uuid": "^13.0.0",
-    "vidstack": "^1.12.13",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

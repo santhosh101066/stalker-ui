@@ -61,7 +61,6 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
   onClick,
   refreshKey,
   onHold,
-  onDismissed,
   progressRecords: initialRecords,
 }) => {
   const [inProgressItems, setInProgressItems] = useState<
@@ -240,6 +239,8 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
     loadItems();
   }, [loadItems, refreshKey]);
 
+  const dismissingIdsRef = React.useRef<Set<string>>(new Set());
+
   const handleDismiss = useCallback(
     async (
       e: React.MouseEvent | React.TouchEvent,
@@ -247,7 +248,10 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
     ) => {
       e.stopPropagation();
       e.preventDefault();
-      const targetId = item.id;
+      const targetId = String(item.id);
+      if (dismissingIdsRef.current.has(targetId)) return;
+      dismissingIdsRef.current.add(targetId);
+
       const dbMediaId = item._dbMediaId;
       const seriesId = item.series_id;
       const playbackFileId = item._playbackFileId;
@@ -271,14 +275,14 @@ const ContinueWatching: React.FC<ContinueWatchingProps> = ({
 
       try {
         await Promise.all(idsToDelete.map((id) => deleteUserProgress(id)));
-        onDismissed?.();
-        await loadItems(true);
       } catch (err) {
         console.error('Failed to dismiss item:', err);
         await loadItems(true);
+      } finally {
+        dismissingIdsRef.current.delete(targetId);
       }
     },
-    [loadItems, onDismissed]
+    [loadItems]
   );
 
   if (hasError) {

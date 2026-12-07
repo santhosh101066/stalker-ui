@@ -749,9 +749,21 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
 
               const baseUrl = URL_PATHS.HOST === '/' ? '' : URL_PATHS.HOST;
               const targetId = downloadItem.id || item.id;
-              const downloadUrl = `${baseUrl}/api/v2/download?id=${encodeURIComponent(targetId)}&isSeries=${isSeries}${seriesParam}${cmdParam}`;
+              const downloadTitle = String(
+                item.title || item.name || detailItem?.title || detailItem?.name || ''
+              ).trim();
+              const titleParam = downloadTitle
+                ? `&title=${encodeURIComponent(downloadTitle)}`
+                : '';
+              const downloadUrl = `${baseUrl}/api/v2/download?id=${encodeURIComponent(targetId)}&isSeries=${isSeries}${seriesParam}${cmdParam}${titleParam}`;
 
-              window.open(downloadUrl, '_blank');
+              const link = document.createElement('a');
+              link.href = downloadUrl;
+              link.download = downloadTitle || `media_${targetId}`;
+              link.style.display = 'none';
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
               toast.success('Download started!');
             } catch (err) {
               console.error(err);

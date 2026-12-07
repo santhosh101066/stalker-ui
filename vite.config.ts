@@ -8,18 +8,22 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+      includeAssets: [
+        'favicon.ico',
+        'apple-touch-icon-180x180.png',
+        'stalker-icon.svg',
+        'pwa-64x64.png',
+      ],
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         cleanupOutdatedCaches: true,
-        skipWaiting: true,
-        clientsClaim: true,
 
         navigateFallbackDenylist: [
           /^\/api/,
           /^\/proxy/,
           /^\/live\.m3u8/,
           /^\/player/,
+          /^\/uploads/,
         ],
         runtimeCaching: [
           {
@@ -28,9 +32,12 @@ export default defineConfig({
                 url.pathname.startsWith('/api') ||
                 url.pathname.startsWith('/proxy') ||
                 url.pathname.startsWith('/player') ||
+                url.pathname.startsWith('/uploads') ||
                 url.pathname.includes('.m3u8') ||
                 url.pathname.includes('.ts') ||
-                url.pathname.includes('.mp4')
+                url.pathname.includes('.m4s') ||
+                url.pathname.includes('.mp4') ||
+                url.pathname.includes('.mkv')
               );
             },
             handler: 'NetworkOnly',
@@ -72,17 +79,6 @@ export default defineConfig({
   },
   build: {
     target: 'es2015',
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('html5-qrcode')) {
-              return 'vendor-qrcode';
-            }
-          }
-        },
-      },
-    },
   },
   base: './',
   server: {
