@@ -711,7 +711,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
             try {
               toast.info('Resolving download link...');
               let downloadItem = item;
-              if (item.is_episode && !isPortal && !item.cmd) {
+              if (item.is_episode && !isPortal && !(item as any).is_file) {
                 const res = await getMedia({
                   movieId: item.series_id || context.movieId,
                   seasonId: item.season_id || context.seasonId,
@@ -721,10 +721,15 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
                 if (res.data?.length) {
                   downloadItem = res.data[0];
                 }
-              } else if (contentType === 'movie' && !isPortal && !item.cmd) {
+              } else if (
+                !item.is_episode &&
+                !isPortal &&
+                !(item as any).is_file &&
+                !(item.cmd && item.cmd.startsWith('http'))
+              ) {
                 const res = await getMedia({
                   movieId: item.id,
-                  category: context.category || '*',
+                  category: item.category_id || context.category || '*',
                 });
                 if (res.data?.length) {
                   downloadItem = res.data[0];
