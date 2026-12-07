@@ -149,10 +149,37 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       );
     }, [channels, selectedGroup, favorites, recentChannels]);
 
-    // Performance Optimization: Virtual windowing so Tizen doesn't freeze rendering thousands of items
-    const WINDOW_SIZE = 50;
-    const startIndex = Math.max(0, focusedChannelIndex - Math.floor(WINDOW_SIZE / 2));
-    const endIndex = Math.min(filteredChannels.length, startIndex + WINDOW_SIZE);
+    // Performance Optimization: Scroll-aware virtual windowing so Tizen doesn't freeze rendering thousands of items
+    // while mouse wheel and touch scrolling still render channels smoothly at any scroll position.
+    const ITEM_HEIGHT = isMobile ? 50 : 62;
+    const OVERSCAN = 15;
+    const [scrollTop, setScrollTop] = useState(0);
+    const [containerHeight, setContainerHeight] = useState(600);
+
+    useEffect(() => {
+      const el = channelListRef.current;
+      if (!el) return;
+      const updateHeight = () => {
+        if (el.clientHeight > 0) setContainerHeight(el.clientHeight);
+      };
+      updateHeight();
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(updateHeight);
+        ro.observe(el);
+        return () => ro.disconnect();
+      }
+    }, [showChannelsList, isMobile]);
+
+    const visibleCount = Math.ceil(containerHeight / ITEM_HEIGHT);
+    const startIndex =
+      filteredChannels.length <= 60
+        ? 0
+        : Math.max(0, Math.floor(scrollTop / ITEM_HEIGHT) - OVERSCAN);
+    const endIndex =
+      filteredChannels.length <= 60
+        ? filteredChannels.length
+        : Math.min(filteredChannels.length, Math.floor(scrollTop / ITEM_HEIGHT) + visibleCount + OVERSCAN);
+
     const visibleChannels = useMemo(() => {
       if (filteredChannels.length <= 60) {
         return filteredChannels.map((item, idx) => ({ item, index: idx }));
@@ -163,15 +190,21 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
       }));
     }, [filteredChannels, startIndex, endIndex]);
 
-    const ITEM_HEIGHT = 44; // approximate height per channel item
-    const topPadding = startIndex * ITEM_HEIGHT;
-    const bottomPadding = Math.max(0, (filteredChannels.length - endIndex) * ITEM_HEIGHT);
+    const topPadding = filteredChannels.length <= 60 ? 0 : startIndex * ITEM_HEIGHT;
+    const bottomPadding =
+      filteredChannels.length <= 60
+        ? 0
+        : Math.max(0, (filteredChannels.length - endIndex) * ITEM_HEIGHT);
 
     const handleGroupClick = useCallback(
       (group: ChannelGroup, index: number) => {
         setSelectedGroup(group);
         setFocusedGroupIndex(index);
         setFocusedChannelIndex(0);
+        setScrollTop(0);
+        if (channelListRef.current) {
+          channelListRef.current.scrollTop = 0;
+        }
         setFocusedColumn('channels');
         if (isMobile) {
           setShowChannelsList(true);
@@ -344,13 +377,14 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
     }, [focusedColumn]);
 
     useEffect(() => {
-      if (channelListRef.current) {
+      if (channelListRef.current && focusedColumn === 'channels') {
         const container = channelListRef.current;
         const targetScrollTop = Math.max(
           0,
           focusedChannelIndex * ITEM_HEIGHT - container.clientHeight / 2 + ITEM_HEIGHT / 2
         );
         container.scrollTop = targetScrollTop;
+        setScrollTop(targetScrollTop);
       }
     }, [focusedChannelIndex, focusedColumn, ITEM_HEIGHT]);
 
@@ -488,6 +522,12 @@ const TvChannelList = forwardRef<TvChannelListRef, TvChannelListProps>(
         {}
         <div
           ref={channelListRef}
+          onScroll={(e) => {
+            const nextTop = e.currentTarget.scrollTop;
+            if (Math.abs(nextTop - scrollTop) >= ITEM_HEIGHT / 2) {
+              setScrollTop(nextTop);
+            }
+          }}
           className={`custom-scrollbar no-scrollbar-mobile relative z-10 h-full flex-1 overflow-y-auto bg-gray-900/30 p-2 sm:p-3 ${
             isMobile
               ? showChannelsList

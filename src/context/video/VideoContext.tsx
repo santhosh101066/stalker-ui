@@ -400,13 +400,35 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     }
   }, [fitMode, user, updatePreferences]);
 
-  // --- Fullscreen Change Listener ---
+  // --- Fullscreen Change Listener & Orientation Lock ---
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fs = Boolean(
+        document.fullscreenElement || (document as any).webkitFullscreenElement
+      );
+      setIsFullscreen(fs);
+      try {
+        const orientation = screen?.orientation as any;
+        if (fs) {
+          orientation?.lock?.('landscape')?.catch?.(() => {});
+        } else {
+          orientation?.unlock?.();
+        }
+      } catch {
+        // Ignore orientation API errors on unsupported browsers
+      }
     };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+      try {
+        (screen?.orientation as any)?.unlock?.();
+      } catch {
+        // Ignore
+      }
+    };
   }, []);
 
   // --- Reset Playback State on Stream Change ---
@@ -725,13 +747,35 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const toggleFullscreen = useCallback(() => {
     const container = playerContainerRef.current;
     if (!container) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    const isFs = Boolean(
+      document.fullscreenElement || (document as any).webkitFullscreenElement
+    );
+    if (isFs) {
+      const exit =
+        document.exitFullscreen?.() ||
+        (document as any).webkitExitFullscreen?.();
+      Promise.resolve(exit).catch(() => {});
+      try {
+        (screen?.orientation as any)?.unlock?.();
+      } catch {
+        // Ignore
+      }
     } else {
-      container.requestFullscreen?.().catch(() => {
-        const videoEl = playerRef.current as any;
-        videoEl?.webkitEnterFullscreen?.();
-      });
+      const enter =
+        container.requestFullscreen?.() ||
+        (container as any).webkitRequestFullscreen?.();
+      Promise.resolve(enter)
+        .then(() => {
+          try {
+            (screen?.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
+          } catch {
+            // Ignore
+          }
+        })
+        .catch(() => {
+          const videoEl = playerRef.current as any;
+          videoEl?.webkitEnterFullscreen?.();
+        });
     }
   }, []);
 
