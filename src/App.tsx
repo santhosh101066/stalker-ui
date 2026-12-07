@@ -713,8 +713,8 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               let downloadItem = item;
               if (item.is_episode && !isPortal && !item.cmd) {
                 const res = await getMedia({
-                  movieId: context.movieId,
-                  seasonId: context.seasonId,
+                  movieId: item.series_id || context.movieId,
+                  seasonId: item.season_id || context.seasonId,
                   episodeId: item.id,
                   category: '*',
                 });
