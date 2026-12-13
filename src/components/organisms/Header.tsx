@@ -18,6 +18,11 @@ import { WhatsNewModal } from '@/components/molecules/WhatsNewModal';
 import { shouldShowWhatsNew } from '@/utils/whatsNew';
 import { FeedbackModal } from '@/components/molecules/FeedbackModal';
 import { NotificationBell } from '@/components/molecules/NotificationBell';
+import {
+  QuickSearchDropdown,
+  type QuickSearchItem,
+} from '@/components/molecules/QuickSearchDropdown';
+import { api } from '@/services/api';
 
 export interface HeaderProps {
   currentTitle: string;
@@ -38,6 +43,7 @@ export interface HeaderProps {
   historyLength: number;
   handleBack: () => void;
   onLiveRefresh?: () => void;
+  onQuickSelect?: (item: QuickSearchItem) => void;
   isLoading?: boolean;
   showAdmin?: boolean; // legacy compatibility
   setShowAdmin?: (show: boolean) => void; // legacy compatibility
@@ -63,6 +69,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
     historyLength,
     handleBack,
     onLiveRefresh,
+    onQuickSelect,
     isLoading = false,
   }) => {
     const { user, logout } = useAuth();
@@ -72,6 +79,56 @@ export const Header: React.FC<HeaderProps> = React.memo(
     const dropdownRef = useRef<HTMLDivElement>(null);
     const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
     const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+
+    // Quick-search dropdown state (220ms debounced + AbortController)
+    const searchContainerRef = useRef<HTMLFormElement>(null);
+    const [quickResults, setQuickResults] = useState<QuickSearchItem[]>([]);
+    const [quickLoading, setQuickLoading] = useState(false);
+    const [quickOpen, setQuickOpen] = useState(false);
+    const [quickActiveIndex, setQuickActiveIndex] = useState(-1);
+
+    useEffect(() => {
+      const trimmed = searchTerm.trim();
+      if (trimmed.length < 2) {
+        setQuickResults([]);
+        setQuickLoading(false);
+        setQuickActiveIndex(-1);
+        return;
+      }
+
+      const controller = new AbortController();
+      setQuickLoading(true);
+
+      const timer = setTimeout(async () => {
+        try {
+          const res = await api.get<{
+            success: boolean;
+            items: QuickSearchItem[];
+          }>('/v2/search/quick', {
+            params: { q: trimmed, limit: 12 },
+            signal: controller.signal,
+          });
+          if (!controller.signal.aborted) {
+            setQuickResults(Array.isArray(res.data?.items) ? res.data.items : []);
+            setQuickActiveIndex(-1);
+          }
+        } catch (err: unknown) {
+          const isAbort = err instanceof Error && err.name === 'AbortError';
+          if (!isAbort && !controller.signal.aborted) {
+            setQuickResults([]);
+          }
+        } finally {
+          if (!controller.signal.aborted) {
+            setQuickLoading(false);
+          }
+        }
+      }, 220);
+
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }, [searchTerm]);
 
     useEffect(() => {
       if (shouldShowWhatsNew()) {
@@ -89,6 +146,12 @@ export const Header: React.FC<HeaderProps> = React.memo(
           !dropdownRef.current.contains(e.target as Node)
         ) {
           setDropdownOpen(false);
+        }
+        if (
+          searchContainerRef.current &&
+          !searchContainerRef.current.contains(e.target as Node)
+        ) {
+          setQuickOpen(false);
         }
       };
       document.addEventListener('mousedown', handleOutsideClick);
@@ -252,15 +315,25 @@ export const Header: React.FC<HeaderProps> = React.memo(
               <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto sm:gap-2">
                 {/* Search Input Form */}
                 <form
-                  onSubmit={handleSearch}
-                  className="flex-grow sm:flex-grow-0"
+                  ref={searchContainerRef}
+                  onSubmit={(e) => {
+                    setQuickOpen(false);
+                    handleSearch(e);
+                  }}
+                  className="relative flex-grow sm:flex-grow-0"
                 >
                   <div className="relative w-full">
                     <input
                       type="search"
                       name="search"
                       value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        setQuickOpen(true);
+                      }}
+                      onFocus={() => {
+                        if (searchTerm.trim().length >= 2) setQuickOpen(true);
+                      }}
                       placeholder="Search titles..."
                       className="w-full rounded-full border border-white/10 bg-[#0b1120]/60 px-3.5 py-1.5 pr-8 text-xs text-gray-200 placeholder-gray-500 shadow-sm backdrop-blur-md transition-all duration-300 focus:bg-white/5 focus:outline-none focus:ring-1 focus:ring-stalker-light sm:w-36 sm:text-sm md:w-44 lg:w-56"
                       data-focusable="true"
@@ -268,13 +341,46 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       onClick={() => {
                         if (isTizen) setIsSearchActive(true);
                         if (!isTizen) setIsSearchTyping(true);
+                        if (searchTerm.trim().length >= 2) setQuickOpen(true);
                       }}
                       onBlur={() => {
                         if (isTizen) setIsSearchActive(false);
                         setIsSearchTyping(false);
+                        setTimeout(() => setQuickOpen(false), 150);
                       }}
                       onKeyDown={(e) => {
+                        if (quickOpen && quickResults.length > 0) {
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            setQuickActiveIndex((prev) =>
+                              prev < quickResults.length - 1 ? prev + 1 : 0
+                            );
+                            return;
+                          }
+                          if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            setQuickActiveIndex((prev) =>
+                              prev > 0 ? prev - 1 : quickResults.length - 1
+                            );
+                            return;
+                          }
+                          if (e.key === 'Escape') {
+                            setQuickOpen(false);
+                            return;
+                          }
+                          if (e.key === 'Enter' && quickActiveIndex >= 0) {
+                            e.preventDefault();
+                            const chosen = quickResults[quickActiveIndex];
+                            if (chosen && onQuickSelect) {
+                              setQuickOpen(false);
+                              onQuickSelect(chosen);
+                              (e.target as HTMLInputElement).blur();
+                            }
+                            return;
+                          }
+                        }
                         if (isSearchTyping && e.key === 'Enter') {
+                          setQuickOpen(false);
                           handleSearch();
                           (e.target as HTMLInputElement).blur();
                         }
@@ -300,6 +406,28 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       </svg>
                     </button>
                   </div>
+
+                  {quickOpen && (
+                    <QuickSearchDropdown
+                      query={searchTerm}
+                      items={quickResults}
+                      loading={quickLoading}
+                      activeIndex={quickActiveIndex}
+                      onSelect={(item) => {
+                        setQuickOpen(false);
+                        if (onQuickSelect) {
+                          onQuickSelect(item);
+                        } else {
+                          setSearchTerm(item.title);
+                          handleSearch();
+                        }
+                      }}
+                      onSearchAll={() => {
+                        setQuickOpen(false);
+                        handleSearch();
+                      }}
+                    />
+                  )}
                 </form>
 
                 {/* Sort Button */}

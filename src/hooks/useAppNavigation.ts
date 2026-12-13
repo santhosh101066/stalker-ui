@@ -42,7 +42,7 @@ async function resolveStreamUrl(
 
   const linkData = (await getMovieUrl(urlParams)) as Record<string, any>;
   const raw = linkData?.js?.cmd || linkData?.cmd;
-  if (typeof raw !== 'string') throw new Error('Stream URL not found.');
+  if (typeof raw !== 'string' || !raw.trim()) throw new Error('Stream URL not found.');
   return { raw, proxied: buildProxiedUrl(raw) };
 }
 

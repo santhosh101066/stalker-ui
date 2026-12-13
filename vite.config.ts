@@ -83,27 +83,38 @@ export default defineConfig({
   base: './',
   server: {
     host: '0.0.0.0',
+    port: 5173,
     proxy: {
       '/proxy': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        xfwd: true,
         rewrite: (path) => path.replace(/^\/proxy/, ''),
       },
       '/api': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        xfwd: true,
       },
       '/live.m3u8': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        xfwd: true,
       },
       '/player': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        xfwd: true,
       },
       '/uploads': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:3001',
         changeOrigin: true,
+        xfwd: true,
+      },
+      '/socket.io': {
+        target: process.env.VITE_API_TARGET || 'http://localhost:3001',
+        changeOrigin: true,
+        ws: true,
       },
     },
   },

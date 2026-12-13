@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Loader2 } from 'lucide-react';
 
 import { Header } from '@/components/organisms/Header';
+import { type QuickSearchItem } from '@/components/molecules/QuickSearchDropdown';
 import VideoPlayer from '@/components/organisms/VideoPlayer';
 import ConfirmationModal from '@/components/molecules/ConfirmationModal';
 import MainContentGrid from '@/components/organisms/MainContentGrid';
@@ -146,6 +147,46 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
         }
       } else {
         setDetailItem(item);
+      }
+    },
+    [contentType, handleContentTypeChange, handleItemClick]
+  );
+
+  const pendingQuickItemRef = React.useRef<QuickSearchItem | null>(null);
+
+  React.useEffect(() => {
+    const pending = pendingQuickItemRef.current;
+    if (!pending) return;
+    if (pending.mediaType === 'tv' && contentType === 'tv') {
+      pendingQuickItemRef.current = null;
+      handleItemClick(pending.rawData as unknown as MediaItem);
+    } else if (pending.mediaType === 'series' && contentType === 'series') {
+      pendingQuickItemRef.current = null;
+      handleItemClick({ ...(pending.rawData as unknown as MediaItem), is_series: 1 });
+    }
+  }, [contentType, handleItemClick]);
+
+  const handleQuickSelect = useCallback(
+    (item: QuickSearchItem) => {
+      const mediaItem = item.rawData as unknown as MediaItem;
+      if (item.mediaType === 'tv') {
+        if (contentType !== 'tv') {
+          pendingQuickItemRef.current = item;
+          handleContentTypeChange('tv');
+        } else {
+          handleItemClick(mediaItem);
+        }
+        return;
+      }
+      if (item.mediaType === 'series') {
+        if (contentType !== 'series') {
+          pendingQuickItemRef.current = item;
+          handleContentTypeChange('series');
+        } else {
+          handleItemClick({ ...mediaItem, is_series: 1 });
+        }
+      } else {
+        setDetailItem({ ...mediaItem, is_series: 0 });
       }
     },
     [contentType, handleContentTypeChange, handleItemClick]
@@ -651,6 +692,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
               historyLength={history.length}
               handleBack={handleBack}
               onLiveRefresh={handleLiveRefresh}
+              onQuickSelect={handleQuickSelect}
               isLoading={loading}
               isTizen={isTizen}
             />
@@ -896,6 +938,7 @@ export default function App() {
         draggable
         pauseOnHover
         theme="dark"
+        style={{ zIndex: 9999 }}
         toastClassName={
           (context) =>
             'relative flex p-1 min-h-[60px] rounded-2xl justify-between overflow-hidden cursor-pointer bg-[#0b0f19] border border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.4)] text-gray-200 mb-3 ' +
