@@ -837,5 +837,50 @@ export const deleteDownloadJob = async (jobId: string): Promise<boolean> => {
   return Boolean(response.data.success);
 };
 
+export interface ActiveProviderConfig {
+  hostname?: string;
+  providerType?: string;
+  [key: string]: unknown;
+}
+
+let activeConfigInFlight: Promise<ActiveProviderConfig> | null = null;
+let lastActiveConfigFetchTime = 0;
+let cachedActiveConfig: ActiveProviderConfig | null = null;
+
+export const getActiveConfig = async (
+  forceFresh = false
+): Promise<ActiveProviderConfig> => {
+  const now = Date.now();
+  if (
+    !forceFresh &&
+    cachedActiveConfig &&
+    now - lastActiveConfigFetchTime < 2000
+  ) {
+    return cachedActiveConfig;
+  }
+  if (activeConfigInFlight) {
+    return activeConfigInFlight;
+  }
+
+  activeConfigInFlight = (async () => {
+    try {
+      const response = await api.get<ActiveProviderConfig>('/config');
+      cachedActiveConfig = response.data || {};
+      lastActiveConfigFetchTime = Date.now();
+      return cachedActiveConfig;
+    } finally {
+      activeConfigInFlight = null;
+    }
+  })();
+
+  return activeConfigInFlight;
+};
+
+export const invalidateActiveConfigCache = () => {
+  cachedActiveConfig = null;
+  lastActiveConfigFetchTime = 0;
+};
+
+
 
 

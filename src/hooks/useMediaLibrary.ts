@@ -2,7 +2,6 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/services/api';
 import {
   getChannels,
   getMedia,
@@ -16,6 +15,8 @@ import {
   clearUserProgress,
   getUserProgress,
   type ProgressRecord,
+  getActiveConfig,
+  invalidateActiveConfigCache,
 } from '@/services/services';
 import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/services/services';
@@ -82,12 +83,9 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
 
   const fetchProviderKey = useCallback(async () => {
     try {
-      const response = await api.get<{
-        hostname?: string;
-        providerType?: string;
-      }>('/config');
-      const host = response.data.hostname || 'default_host';
-      const type = response.data.providerType || 'stalker';
+      const data = await getActiveConfig();
+      const host = data.hostname || 'default_host';
+      const type = data.providerType || 'stalker';
       setProviderKey(`${type}_${host}`);
     } catch (err) {
       console.error('Failed to load active provider config:', err);
@@ -793,12 +791,10 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
       // Re-fetch provider config to get new providerKey
       let freshProviderKey = providerKey;
       try {
-        const response = await api.get<{
-          hostname?: string;
-          providerType?: string;
-        }>('/config');
-        const host = response.data.hostname || 'default_host';
-        const type = response.data.providerType || 'stalker';
+        invalidateActiveConfigCache();
+        const data = await getActiveConfig(true);
+        const host = data.hostname || 'default_host';
+        const type = data.providerType || 'stalker';
         freshProviderKey = `${type}_${host}`;
         setProviderKey(freshProviderKey);
       } catch (err) {
