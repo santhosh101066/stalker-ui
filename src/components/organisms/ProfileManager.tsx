@@ -92,11 +92,11 @@ const ProfileManager = () => {
     const performActivation = async () => {
       setConfirmModal((prev) => ({ ...prev, isOpen: false }));
       try {
-        await api.post(`/profiles/${profileId}/activate`);
-        toast.success('Profile activated! Server is restarting...');
-        setTimeout(() => {
-          loadProfiles();
-        }, 2000);
+        const res = await api.post<{ message?: string }>(`/profiles/${profileId}/activate`);
+        toast.success(
+          res.data?.message || 'Profile activated and reloaded dynamically!'
+        );
+        await loadProfiles();
       } catch (error) {
         toast.error('Failed to activate profile');
         console.error('Error activating profile:', error);
@@ -106,7 +106,8 @@ const ProfileManager = () => {
     setConfirmModal({
       isOpen: true,
       title: 'Activate Profile',
-      message: 'Activating this profile will restart the server. Continue?',
+      message:
+        'Switch active provider profile? Configuration and caches will reload dynamically without restarting the server.',
       onConfirm: performActivation,
       isDestructive: false,
     });
