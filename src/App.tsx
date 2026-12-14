@@ -159,7 +159,12 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     if (!pending) return;
     if (pending.mediaType === 'tv' && contentType === 'tv') {
       pendingQuickItemRef.current = null;
-      handleItemClick(pending.rawData as unknown as MediaItem);
+      const raw = pending.rawData as unknown as MediaItem;
+      handleItemClick({
+        ...raw,
+        isPortal: true,
+        tv_genre_id: raw.tv_genre_id || pending.categoryId || '0',
+      });
     } else if (pending.mediaType === 'series' && contentType === 'series') {
       pendingQuickItemRef.current = null;
       handleItemClick({ ...(pending.rawData as unknown as MediaItem), is_series: 1 });
@@ -170,11 +175,16 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
     (item: QuickSearchItem) => {
       const mediaItem = item.rawData as unknown as MediaItem;
       if (item.mediaType === 'tv') {
+        const normalizedTvItem: MediaItem = {
+          ...mediaItem,
+          isPortal: true,
+          tv_genre_id: mediaItem.tv_genre_id || item.categoryId || '0',
+        };
         if (contentType !== 'tv') {
           pendingQuickItemRef.current = item;
-          handleContentTypeChange('tv');
+          handleContentTypeChange('tv', { skipAutoPlay: true });
         } else {
-          handleItemClick(mediaItem);
+          handleItemClick(normalizedTvItem);
         }
         return;
       }

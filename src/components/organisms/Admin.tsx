@@ -157,12 +157,16 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
 
   useEffect(() => {
     let active = true;
+    let statusController: AbortController | null = null;
     const loadStatus = async () => {
+      statusController?.abort();
+      const controller = new AbortController();
+      statusController = controller;
       try {
-        const res = await getCatalogStatus();
-        if (active) setCatalogStatus(res);
+        const res = await getCatalogStatus(controller.signal);
+        if (active && !controller.signal.aborted) setCatalogStatus(res);
       } catch {
-        // Ignore transient status fetch errors
+        // Ignore transient or aborted status fetch errors
       }
     };
     loadStatus();
@@ -177,6 +181,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     }, 2000);
     return () => {
       active = false;
+      statusController?.abort();
       window.removeEventListener('config-changed', handleConfigChanged);
       clearInterval(interval);
     };

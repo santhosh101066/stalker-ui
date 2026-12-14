@@ -24,7 +24,8 @@ function buildProxiedUrl(raw: string) {
 async function resolveStreamUrl(
   item: MediaItem,
   isPortal: boolean,
-  seriesNumber?: number
+  seriesNumber?: number,
+  signal?: AbortSignal
 ): Promise<{ raw: string; proxied: string }> {
   if (!isPortal && item.cmd) {
     return { raw: item.cmd, proxied: buildProxiedUrl(item.cmd) };
@@ -40,7 +41,7 @@ async function resolveStreamUrl(
     urlParams.series = seriesNumber;
   }
 
-  const linkData = (await getMovieUrl(urlParams)) as Record<string, any>;
+  const linkData = (await getMovieUrl(urlParams, signal)) as Record<string, any>;
   const raw = linkData?.js?.cmd || linkData?.cmd;
   if (typeof raw !== 'string' || !raw.trim()) throw new Error('Stream URL not found.');
   return { raw, proxied: buildProxiedUrl(raw) };
@@ -89,6 +90,13 @@ export function useAppNavigation(
   const [isResolving, setIsResolving] = useState(false);
 
   const channelChangeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playbackAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      playbackAbortRef.current?.abort();
+    };
+  }, []);
 
   const navDepth = history.length + (streamUrl ? 1 : 0);
   const prevNavDepth = useRef(navDepth);
@@ -149,6 +157,10 @@ export function useAppNavigation(
         return true;
       }
 
+      playbackAbortRef.current?.abort();
+      const controller = new AbortController();
+      playbackAbortRef.current = controller;
+      const { signal } = controller;
       setIsResolving(true);
       try {
         let resolvedResumeTime = resumeTime;
@@ -251,14 +263,14 @@ export function useAppNavigation(
               seasonId: effectiveSeasonId,
               episodeId: effectiveEpisodeId,
               category: '*',
-            }).catch(() => ({ data: [] as MediaItem[] }));
+            }, signal).catch((e) => { if ((e as any)?.name === 'AbortError') throw e; return { data: [] as MediaItem[] }; });
             if (!res.data?.length) {
               res = await fallbackFetch({
                 movieId: effectiveMovieId,
                 seasonId: effectiveSeasonId,
                 episodeId: effectiveEpisodeId,
                 category: '*',
-              }).catch(() => ({ data: [] as MediaItem[] }));
+              }, signal).catch((e) => { if ((e as any)?.name === 'AbortError') throw e; return { data: [] as MediaItem[] }; });
             }
             const episodeFiles = res.data;
             if (!episodeFiles?.length)
@@ -322,7 +334,7 @@ export function useAppNavigation(
                 const res = await getMedia({
                   movieId: item.id,
                   category: context.category || '*',
-                });
+                }, signal);
                 if (res.data?.length) {
                   const movieFile = res.data[0];
                   if (movieFile.is_season) {
@@ -330,7 +342,7 @@ export function useAppNavigation(
                       movieId: item.id,
                       seasonId: movieFile.id,
                       category: context.category || '*',
-                    });
+                    }, signal);
                     const firstEp = epRes.data?.[0];
                     if (firstEp) {
                       const fileRes = firstEp.cmd
@@ -340,7 +352,7 @@ export function useAppNavigation(
                             seasonId: movieFile.id,
                             episodeId: firstEp.id,
                             category: '*',
-                          });
+                          }, signal);
                       const epFile = fileRes.data?.[0] || firstEp;
                       const enrichedEp: any = {
                         ...epFile,
@@ -353,11 +365,7 @@ export function useAppNavigation(
                         title: firstEp.title || firstEp.name || item.title || item.name || epFile.title,
                         name: firstEp.name || firstEp.title || item.name || item.title || epFile.name,
                       };
-                      const { raw, proxied } = await resolveStreamUrl(
-                        epFile,
-                        isPortal,
-                        enrichedEp.series_number
-                      );
+                      const { raw, proxied } = await resolveStreamUrl(epFile, isPortal, enrichedEp.series_number, signal);
                       openPlayer(enrichedEp, raw, proxied, resolvedResumeTime);
                       return true;
                     }
@@ -370,10 +378,7 @@ export function useAppNavigation(
                     is_playable_movie: true,
                   };
 
-                  const { raw, proxied } = await resolveStreamUrl(
-                    movieFile,
-                    isPortal
-                  );
+                  const { raw, proxied } = await resolveStreamUrl(movieFile, isPortal, undefined, signal);
                   openPlayer(finalMovieItem, raw, proxied, resolvedResumeTime);
                   return true;
                 }
@@ -386,10 +391,11 @@ export function useAppNavigation(
             }
 
             // Direct resolution (Xtream/M3U or portals where getMedia returned no child files)
-            const { raw, proxied } = await resolveStreamUrl(item, isPortal);
+            const { raw, proxied } = await resolveStreamUrl(item, isPortal, undefined, signal);
             openPlayer(item as any, raw, proxied, resolvedResumeTime);
             return true;
           } catch (err) {
+            if ((err as any)?.name === 'AbortError' || signal.aborted) return false;
             console.error(err);
             toast.error('Could not fetch stream details.');
             return false;
@@ -397,10 +403,13 @@ export function useAppNavigation(
         }
         return false;
       } catch (err) {
+        if ((err as any)?.name === 'AbortError' || signal.aborted) return false;
         console.error('Failed to start playback:', err);
         return false;
       } finally {
-        setIsResolving(false);
+        if (!signal.aborted) {
+          setIsResolving(false);
+        }
       }
     },
     [

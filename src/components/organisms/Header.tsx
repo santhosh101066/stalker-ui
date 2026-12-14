@@ -28,7 +28,10 @@ export interface HeaderProps {
   currentTitle: string;
   isTizen: boolean;
   contentType: 'movie' | 'series' | 'tv';
-  handleContentTypeChange: (type: 'movie' | 'series' | 'tv') => void;
+  handleContentTypeChange: (
+    type: 'movie' | 'series' | 'tv',
+    options?: { skipAutoPlay?: boolean }
+  ) => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   handleSearch: (e?: React.FormEvent<HTMLFormElement>) => void;
