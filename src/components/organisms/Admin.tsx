@@ -157,15 +157,23 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
 
   useEffect(() => {
     let active = true;
+    let statusController: AbortController | null = null;
     const loadStatus = async () => {
+      statusController?.abort();
+      const controller = new AbortController();
+      statusController = controller;
       try {
-        const res = await getCatalogStatus();
-        if (active) setCatalogStatus(res);
+        const res = await getCatalogStatus(controller.signal);
+        if (active && !controller.signal.aborted) setCatalogStatus(res);
       } catch {
-        // Ignore transient status fetch errors
+        // Ignore transient or aborted status fetch errors
       }
     };
     loadStatus();
+    const handleConfigChanged = () => {
+      loadStatus();
+    };
+    window.addEventListener('config-changed', handleConfigChanged);
     const interval = setInterval(() => {
       if (catalogStatus?.isSyncing) {
         loadStatus();
@@ -173,6 +181,8 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
     }, 2000);
     return () => {
       active = false;
+      statusController?.abort();
+      window.removeEventListener('config-changed', handleConfigChanged);
       clearInterval(interval);
     };
   }, [catalogStatus?.isSyncing]);
@@ -1232,7 +1242,7 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                       </button>
                     </div>
 
-                    <div className="mb-4 grid grid-cols-3 gap-3">
+                    <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3">
                         <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
                           Movies Cached
@@ -1267,9 +1277,32 @@ const Admin: React.FC<AdminProps> = ({ onBack }) => {
                           {catalogStatus?.counts?.episodes ?? 0}
                         </p>
                         <p className="text-[10px] text-gray-500">
+                          Watched series
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-gray-800 bg-gray-950/60 p-3">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                          Last Sync
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-white">
                           {catalogStatus?.lastSyncedAt
-                            ? `Synced ${new Date(catalogStatus.lastSyncedAt).toLocaleTimeString()}`
-                            : 'Not synced yet'}
+                            ? new Date(catalogStatus.lastSyncedAt).toLocaleString('en-IN', {
+                                timeZone: 'Asia/Kolkata',
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : 'Never'}
+                        </p>
+                        <p className="truncate text-[10px] text-gray-500">
+                          {catalogStatus?.isSyncing
+                            ? 'Syncing now...'
+                            : catalogStatus?.lastError
+                              ? `Error: ${catalogStatus.lastError}`
+                              : catalogStatus?.lastSyncedAt
+                                ? 'IST'
+                                : 'Not synced yet'}
                         </p>
                       </div>
                     </div>

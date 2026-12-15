@@ -2,7 +2,6 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/services/api';
 import {
   getChannels,
   getMedia,
@@ -16,6 +15,8 @@ import {
   clearUserProgress,
   getUserProgress,
   type ProgressRecord,
+  getActiveConfig,
+  invalidateActiveConfigCache,
 } from '@/services/services';
 import type { MediaItem, ContextType, EPG_List, ChannelGroup } from '@/types';
 import type { PaginatedResponse } from '@/services/services';
@@ -82,12 +83,9 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
 
   const fetchProviderKey = useCallback(async () => {
     try {
-      const response = await api.get<{
-        hostname?: string;
-        providerType?: string;
-      }>('/config');
-      const host = response.data.hostname || 'default_host';
-      const type = response.data.providerType || 'stalker';
+      const data = await getActiveConfig();
+      const host = data.hostname || 'default_host';
+      const type = data.providerType || 'stalker';
       setProviderKey(`${type}_${host}`);
     } catch (err) {
       console.error('Failed to load active provider config:', err);
@@ -97,11 +95,18 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
 
 
   const fetchCarousel = useCallback(async () => {
+    carouselAbortRef.current?.abort();
+    const controller = new AbortController();
+    carouselAbortRef.current = controller;
     try {
-      const slides = await getCarouselSlides();
-      setCarouselSlides(slides.sort((a, b) => (a.order || 0) - (b.order || 0)));
+      const slides = await getCarouselSlides(controller.signal);
+      if (!controller.signal.aborted) {
+        setCarouselSlides(slides.sort((a, b) => (a.order || 0) - (b.order || 0)));
+      }
     } catch (err) {
-      console.error('Failed to load carousel slides', err);
+      if (!isAbortError(err) && !controller.signal.aborted) {
+        console.error('Failed to load carousel slides', err);
+      }
     }
   }, []);
 
@@ -159,6 +164,23 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     }
   }, [user, fetchProgress, cwRefreshKey]);
 
+  const isAbortError = (err: unknown) =>
+    (err as { name?: string })?.name === 'AbortError' || (err as { name?: string })?.name === 'CanceledError';
+
+  const mediaAbortRef = useRef<AbortController | null>(null);
+  const categoriesAbortRef = useRef<AbortController | null>(null);
+  const epgAbortRef = useRef<AbortController | null>(null);
+  const carouselAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      mediaAbortRef.current?.abort();
+      categoriesAbortRef.current?.abort();
+      epgAbortRef.current?.abort();
+      carouselAbortRef.current?.abort();
+    };
+  }, []);
+
   const isFetchingMore = useRef(false);
   const isRestoringFromHistory = useRef(false);
   const initialLoadRef = useRef(false);
@@ -170,10 +192,13 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     if (!force && !channelIds && (epgLoadedRef.current || isFetchingEpgRef.current)) {
       return;
     }
+    epgAbortRef.current?.abort();
+    const controller = new AbortController();
+    epgAbortRef.current = controller;
     isFetchingEpgRef.current = true;
     try {
-      const response = await getEPG(channelIds);
-      if (response.data?.data) {
+      const response = await getEPG(channelIds, controller.signal);
+      if (!controller.signal.aborted && response.data?.data) {
         setEpgData((prev) => ({
           ...prev,
           ...response.data.data,
@@ -182,10 +207,14 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
           epgLoadedRef.current = true;
         }
       }
-    } catch {
-      toast.warn('Could not load program guide.');
+    } catch (err) {
+      if (!isAbortError(err) && !controller.signal.aborted) {
+        toast.warn('Could not load program guide.');
+      }
     } finally {
-      isFetchingEpgRef.current = false;
+      if (!controller.signal.aborted) {
+        isFetchingEpgRef.current = false;
+      }
     }
   }, []);
 
@@ -199,6 +228,11 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
         console.log('Restoring from history... Fetch blocked, Bro!');
         return;
       }
+      mediaAbortRef.current?.abort();
+      const controller = new AbortController();
+      mediaAbortRef.current = controller;
+      const { signal } = controller;
+
       const currentContentType = typeOverride || contentType;
       setLoading(true);
       setError(null);
@@ -223,7 +257,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
             sort: newContext.sort,
             ...(options?.live ? { live: 'true' } : {}),
           };
-          response = await getMedia(params);
+          response = await getMedia(params, signal);
           const responseData = response.data || [];
           setItems((prev) => {
             if (newContext.page === 1) return responseData;
@@ -253,7 +287,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               pageAtaTime: 1,
               category: newContext.category || undefined,
               ...(options?.live ? { live: 'true' } : {}),
-            });
+            }, signal);
             if (!response.data?.length && newContext.page === 1) {
               const vodRes = await getMedia({
                 movieId: newContext.movieId,
@@ -262,14 +296,14 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
                 pageAtaTime: 1,
                 category: newContext.category || '*',
                 ...(options?.live ? { live: 'true' } : {}),
-              }).catch(() => null);
+              }, signal).catch((e) => { if (isAbortError(e)) throw e; return null; });
               if (vodRes?.data?.length) {
                 response = vodRes;
               } else if (String(newContext.seasonId) === '1') {
                 const seasonsRes = await getMedia({
                   movieId: newContext.movieId,
                   category: newContext.category || '*',
-                }).catch(() => null);
+                }, signal).catch((e) => { if (isAbortError(e)) throw e; return null; });
                 const firstSeason =
                   seasonsRes?.data?.find((s: MediaItem) => s.is_season) ||
                   seasonsRes?.data?.[0];
@@ -280,7 +314,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
                     page: 1,
                     pageAtaTime: 1,
                     category: newContext.category || '*',
-                  }).catch(() => null);
+                  }, signal).catch((e) => { if (isAbortError(e)) throw e; return null; });
                   if (epRes?.data?.length) {
                     response = epRes;
                     newContext = { ...newContext, seasonId: firstSeason.id };
@@ -295,13 +329,13 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               movieId: newContext.movieId,
               category: newContext.category || undefined,
               ...(options?.live ? { live: 'true' } : {}),
-            });
+            }, signal);
             if (!response.data?.length && newContext.page === 1) {
               const vodRes = await getMedia({
                 movieId: newContext.movieId,
                 category: newContext.category || '*',
                 ...(options?.live ? { live: 'true' } : {}),
-              }).catch(() => null);
+              }, signal).catch((e) => { if (isAbortError(e)) throw e; return null; });
               if (vodRes?.data?.length) {
                 response = vodRes;
               }
@@ -316,7 +350,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
               category: newContext.category,
               sort: newContext.sort,
               ...(options?.live ? { live: 'true' } : {}),
-            });
+            }, signal);
           }
           let responseData = response.data || [];
           if (!newContext.movieId && !newContext.seasonId) {
@@ -347,8 +381,8 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
           }
         } else {
           const [channelResponse, groupResponse] = await Promise.all([
-            getChannels(),
-            getChannelGroups(),
+            getChannels(signal),
+            getChannelGroups(false, signal),
           ]);
           const allChannels = channelResponse.data || [];
           const allGroups = groupResponse.data || [];
@@ -367,14 +401,19 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
             ...allGroups,
           ]);
         }
-        setContext(newContext);
-      } catch {
+        if (!signal.aborted) {
+          setContext(newContext);
+        }
+      } catch (err) {
+        if (isAbortError(err) || signal.aborted) return;
         if (newContext.page > 1)
           setPaginationError('Could not load more content.');
         else setError('Could not load content. Please try again later.');
       } finally {
-        setLoading(false);
-        isFetchingMore.current = false;
+        if (!signal.aborted) {
+          setLoading(false);
+          isFetchingMore.current = false;
+        }
       }
     },
     [contentType]
@@ -386,12 +425,16 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
 
   const fetchVodCategories = useCallback(
     async (type: 'movie' | 'series') => {
+      categoriesAbortRef.current?.abort();
+      const controller = new AbortController();
+      categoriesAbortRef.current = controller;
       setLoadingCategories(true);
       try {
         const response =
           type === 'movie'
-            ? await getMovieCategories()
-            : await getSeriesCategories();
+            ? await getMovieCategories(controller.signal)
+            : await getSeriesCategories(controller.signal);
+        if (controller.signal.aborted) return;
         const allItem: ChannelGroup = { id: '*', title: 'ALL' };
         const loadedCategories = [allItem, ...response.data];
         setVodCategories(loadedCategories);
@@ -424,9 +467,13 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
           return prevContext;
         });
       } catch (err) {
-        console.error('Failed to load categories', err);
+        if (!isAbortError(err) && !controller.signal.aborted) {
+          console.error('Failed to load categories', err);
+        }
       } finally {
-        setLoadingCategories(false);
+        if (!controller.signal.aborted) {
+          setLoadingCategories(false);
+        }
       }
     },
     [fetchData]
@@ -436,6 +483,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
   useEffect(() => {
     if (!providerKey) return;
     if (initialLoadRef.current) return;
+    initialLoadRef.current = true;
 
     const savedType = user?.preferences?.preferredContentType || 'movie';
     const key = `${providerKey}_${savedType}`;
@@ -458,8 +506,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
     };
 
     fetchData(initialCtx, savedType);
-    initialLoadRef.current = true;
-  }, [providerKey, user, fetchData]);
+  }, [providerKey, user?.id, fetchData]);
 
   // 2. Fetch carousel slides strictly when providerKey changes or is first initialized
   useEffect(() => {
@@ -540,7 +587,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
   );
 
   const handleContentTypeChange = useCallback(
-    (type: 'movie' | 'series' | 'tv') => {
+    (type: 'movie' | 'series' | 'tv', options?: { skipAutoPlay?: boolean }) => {
       if (type === contentType) return;
 
       const key = `${providerKey}_${type}`;
@@ -576,7 +623,7 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
         fetchVodCategories(type);
       }
 
-      if (type === 'tv') {
+      if (type === 'tv' && !options?.skipAutoPlay) {
         const lastPlayedId =
           user?.preferences?.lastSelectedCategory?.['lastPlayedTvChannelId'];
         setPlayLastTvChannel(lastPlayedId || '__play_first__');
@@ -744,12 +791,10 @@ export function useMediaLibrary(isVideoPlayingFromApp?: boolean) {
       // Re-fetch provider config to get new providerKey
       let freshProviderKey = providerKey;
       try {
-        const response = await api.get<{
-          hostname?: string;
-          providerType?: string;
-        }>('/config');
-        const host = response.data.hostname || 'default_host';
-        const type = response.data.providerType || 'stalker';
+        invalidateActiveConfigCache();
+        const data = await getActiveConfig(true);
+        const host = data.hostname || 'default_host';
+        const type = data.providerType || 'stalker';
         freshProviderKey = `${type}_${host}`;
         setProviderKey(freshProviderKey);
       } catch (err) {

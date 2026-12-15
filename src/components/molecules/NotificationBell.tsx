@@ -160,7 +160,7 @@ export const NotificationBell: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user) return;

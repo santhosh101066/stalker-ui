@@ -9,7 +9,6 @@ import EpisodeOverlay, {
 import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
 import { KeyboardShortcutsModal } from '@/components/molecules/KeyboardShortcutsModal';
 import { AlertCircle, RotateCcw, X } from 'lucide-react';
-import { ToastContainer } from 'react-toastify';
 import '@/components/organisms/VideoPlayerContent.css';
 
 import { BufferingOverlay } from '@/components/molecules/BufferingOverlay';
@@ -641,16 +640,6 @@ const VideoPlayerContent: React.FC = () => {
             </span>
           </div>
         )}
-
-        <ToastContainer
-          position="bottom-center"
-          autoClose={3000}
-          hideProgressBar={false}
-          newestOnTop
-          closeOnClick
-          theme="dark"
-          style={{ zIndex: 9999 }}
-        />
 
         <KeyboardShortcutsModal
           isOpen={isShortcutsHelpOpen}

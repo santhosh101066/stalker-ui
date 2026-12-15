@@ -211,12 +211,15 @@ export const diagnoseIssueWithAi = async (payload: {
   return response.data.diagnosis;
 };
 
-export const getMovieUrl = async (params: Record<string, any> = {}) =>
-  (await api.get(API_PATHS.MOVIE_LINK, { params })).data;
-export const getChannelUrl = async (cmd: string) =>
-  (await api.get(API_PATHS.CHANNEL_LINK, { params: { cmd } })).data;
+export const getMovieUrl = async (
+  params: Record<string, any> = {},
+  signal?: AbortSignal
+) => (await api.get(API_PATHS.MOVIE_LINK, { params, signal })).data;
+export const getChannelUrl = async (cmd: string, signal?: AbortSignal) =>
+  (await api.get(API_PATHS.CHANNEL_LINK, { params: { cmd }, signal })).data;
 export const getEPG = async (
-  channelIds?: string[] | string
+  channelIds?: string[] | string,
+  signal?: AbortSignal
 ): Promise<
   ApiResponse<{
     timestamp: number;
@@ -227,7 +230,7 @@ export const getEPG = async (
   if (channelIds) {
     params.channelIds = Array.isArray(channelIds) ? channelIds.join(',') : channelIds;
   }
-  return await api.get(API_PATHS.EPG, { params });
+  return await api.get(API_PATHS.EPG, { params, signal });
 };
 
 export const getExpiry = async (): Promise<{
@@ -392,8 +395,12 @@ export interface CatalogStatusResponse {
   };
 }
 
-export const getCatalogStatus = async (): Promise<CatalogStatusResponse> => {
-  const response = await api.get<CatalogStatusResponse>('/v2/catalog/status');
+export const getCatalogStatus = async (
+  signal?: AbortSignal
+): Promise<CatalogStatusResponse> => {
+  const response = await api.get<CatalogStatusResponse>('/v2/catalog/status', {
+    signal,
+  });
   return response.data;
 };
 
@@ -510,19 +517,53 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-export const getNotifications = async (): Promise<{
+let notificationsInFlight: Promise<{
+  items: NotificationItem[];
+  unreadCount: number;
+}> | null = null;
+let lastNotificationsFetchTime = 0;
+let cachedNotifications: {
+  items: NotificationItem[];
+  unreadCount: number;
+} | null = null;
+
+export const getNotifications = async (
+  forceFresh = false
+): Promise<{
   items: NotificationItem[];
   unreadCount: number;
 }> => {
-  const response = await api.get<{
-    success: boolean;
-    items: NotificationItem[];
-    unreadCount: number;
-  }>('/notifications');
-  return {
-    items: response.data.items || [],
-    unreadCount: response.data.unreadCount || 0,
-  };
+  const now = Date.now();
+  if (
+    !forceFresh &&
+    cachedNotifications &&
+    now - lastNotificationsFetchTime < 2000
+  ) {
+    return cachedNotifications;
+  }
+  if (notificationsInFlight) {
+    return notificationsInFlight;
+  }
+
+  notificationsInFlight = (async () => {
+    try {
+      const response = await api.get<{
+        success: boolean;
+        items: NotificationItem[];
+        unreadCount: number;
+      }>('/notifications');
+      cachedNotifications = {
+        items: response.data.items || [],
+        unreadCount: response.data.unreadCount || 0,
+      };
+      lastNotificationsFetchTime = Date.now();
+      return cachedNotifications;
+    } finally {
+      notificationsInFlight = null;
+    }
+  })();
+
+  return notificationsInFlight;
 };
 
 export const markNotificationRead = async (id: number): Promise<boolean> => {
@@ -753,12 +794,40 @@ export const enqueueDownload = async (payload: {
   return response.data;
 };
 
-export const getDownloadJobs = async (): Promise<DownloadJob[]> => {
-  const response = await api.get<{
-    success: boolean;
-    jobs: DownloadJob[];
-  }>('/v2/downloads');
-  return response.data.jobs || [];
+let downloadJobsInFlight: Promise<DownloadJob[]> | null = null;
+let lastDownloadJobsFetchTime = 0;
+let cachedDownloadJobs: DownloadJob[] | null = null;
+
+export const getDownloadJobs = async (
+  forceFresh = false
+): Promise<DownloadJob[]> => {
+  const now = Date.now();
+  if (
+    !forceFresh &&
+    cachedDownloadJobs &&
+    now - lastDownloadJobsFetchTime < 2000
+  ) {
+    return cachedDownloadJobs;
+  }
+  if (downloadJobsInFlight) {
+    return downloadJobsInFlight;
+  }
+
+  downloadJobsInFlight = (async () => {
+    try {
+      const response = await api.get<{
+        success: boolean;
+        jobs: DownloadJob[];
+      }>('/v2/downloads');
+      cachedDownloadJobs = response.data.jobs || [];
+      lastDownloadJobsFetchTime = Date.now();
+      return cachedDownloadJobs;
+    } finally {
+      downloadJobsInFlight = null;
+    }
+  })();
+
+  return downloadJobsInFlight;
 };
 
 export const deleteDownloadJob = async (jobId: string): Promise<boolean> => {
@@ -767,6 +836,51 @@ export const deleteDownloadJob = async (jobId: string): Promise<boolean> => {
   );
   return Boolean(response.data.success);
 };
+
+export interface ActiveProviderConfig {
+  hostname?: string;
+  providerType?: string;
+  [key: string]: unknown;
+}
+
+let activeConfigInFlight: Promise<ActiveProviderConfig> | null = null;
+let lastActiveConfigFetchTime = 0;
+let cachedActiveConfig: ActiveProviderConfig | null = null;
+
+export const getActiveConfig = async (
+  forceFresh = false
+): Promise<ActiveProviderConfig> => {
+  const now = Date.now();
+  if (
+    !forceFresh &&
+    cachedActiveConfig &&
+    now - lastActiveConfigFetchTime < 2000
+  ) {
+    return cachedActiveConfig;
+  }
+  if (activeConfigInFlight) {
+    return activeConfigInFlight;
+  }
+
+  activeConfigInFlight = (async () => {
+    try {
+      const response = await api.get<ActiveProviderConfig>('/config');
+      cachedActiveConfig = response.data || {};
+      lastActiveConfigFetchTime = Date.now();
+      return cachedActiveConfig;
+    } finally {
+      activeConfigInFlight = null;
+    }
+  })();
+
+  return activeConfigInFlight;
+};
+
+export const invalidateActiveConfigCache = () => {
+  cachedActiveConfig = null;
+  lastActiveConfigFetchTime = 0;
+};
+
 
 
 
