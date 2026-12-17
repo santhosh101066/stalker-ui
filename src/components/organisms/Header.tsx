@@ -10,6 +10,8 @@ import {
   Sparkles,
   MessageSquarePlus,
   RefreshCw,
+  Search,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -85,10 +87,59 @@ export const Header: React.FC<HeaderProps> = React.memo(
 
     // Quick-search dropdown state (220ms debounced + AbortController)
     const searchContainerRef = useRef<HTMLFormElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [quickResults, setQuickResults] = useState<QuickSearchItem[]>([]);
     const [quickLoading, setQuickLoading] = useState(false);
     const [quickOpen, setQuickOpen] = useState(false);
     const [quickActiveIndex, setQuickActiveIndex] = useState(-1);
+
+    const scopeLabel =
+      contentType === 'movie'
+        ? 'VOD'
+        : contentType === 'series'
+          ? 'Series'
+          : 'TV';
+    const searchPlaceholder =
+      contentType === 'movie'
+        ? 'Search movies...'
+        : contentType === 'series'
+          ? 'Search series...'
+          : 'Search TV channels...';
+    const sortLabel =
+      sort === 'alphabetic' ? 'A-Z' : sort === 'oldest' ? 'Oldest' : 'Latest';
+    const listboxId = 'quick-search-listbox';
+    const activeOptionId =
+      quickOpen && quickActiveIndex >= 0 && quickResults[quickActiveIndex]
+        ? `${listboxId}-option-${quickActiveIndex}`
+        : undefined;
+
+    // Global '/' shortcut to jump straight into search
+    useEffect(() => {
+      const handleGlobalKeyDown = (e: KeyboardEvent) => {
+        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
+        e.preventDefault();
+        if (isTizen) setIsSearchActive(true);
+        else setIsSearchTyping(true);
+        searchInputRef.current?.focus();
+        if (searchTerm.trim().length >= 2) setQuickOpen(true);
+      };
+      window.addEventListener('keydown', handleGlobalKeyDown);
+      return () => {
+        window.removeEventListener('keydown', handleGlobalKeyDown);
+        if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+      };
+    }, [isTizen, searchTerm, setIsSearchActive, setIsSearchTyping]);
 
     useEffect(() => {
       const trimmed = searchTerm.trim();
@@ -108,7 +159,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
             success: boolean;
             items: QuickSearchItem[];
           }>('/v2/search/quick', {
-            params: { q: trimmed, limit: 12 },
+            params: { q: trimmed, limit: 12, mediaType: contentType },
             signal: controller.signal,
           });
           if (!controller.signal.aborted) {
@@ -131,7 +182,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
         clearTimeout(timer);
         controller.abort();
       };
-    }, [searchTerm]);
+    }, [searchTerm, contentType]);
 
     useEffect(() => {
       if (shouldShowWhatsNew()) {
@@ -224,19 +275,24 @@ export const Header: React.FC<HeaderProps> = React.memo(
           {!streamUrl && (
             <div className="flex w-full flex-wrap items-center justify-center gap-1.5 sm:w-auto sm:justify-end sm:gap-2">
               {/* Content Type Toggles */}
-              <div className="flex w-full justify-between space-x-0.5 rounded-full border border-white/10 bg-[#0b1120]/60 p-0.5 backdrop-blur-md transition-all duration-300 sm:w-auto sm:space-x-1 sm:p-1">
+              <div
+                role="group"
+                aria-label="Content category"
+                className="flex w-full justify-between space-x-0.5 rounded-full border border-white/10 bg-[#0b1120]/70 p-0.5 backdrop-blur-md transition-all duration-300 sm:w-auto sm:space-x-1 sm:p-1"
+              >
                 <button
+                  type="button"
+                  aria-pressed={contentType === 'movie'}
                   onClick={() => handleContentTypeChange('movie')}
-                  className={`flex flex-1 items-center justify-center rounded-full px-2 py-1 text-xs font-semibold transition-all duration-300 active:scale-95 sm:flex-none sm:px-3 sm:py-1 sm:text-xs md:px-3.5 md:py-1.5 md:text-sm ${
+                  className={`flex flex-1 items-center justify-center rounded-full px-2 py-1 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light active:scale-95 sm:flex-none sm:px-3 sm:py-1 sm:text-xs md:px-3.5 md:py-1.5 md:text-sm ${
                     contentType === 'movie'
                       ? 'bg-gradient-to-r from-stalker-light to-stalker-dark text-white shadow-lg shadow-stalker-dark/50'
-                      : 'text-gray-400 hover:bg-white/10 hover:text-white'
+                      : 'text-gray-300 hover:bg-white/10 hover:text-white'
                   }`}
                   data-focusable="true"
-                  tabIndex={-1}
                   title="Movies"
                 >
-                  <span className="mr-1 sm:hidden">
+                  <span className="mr-1 sm:hidden" aria-hidden="true">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="h-4 w-4"
@@ -255,17 +311,18 @@ export const Header: React.FC<HeaderProps> = React.memo(
                   <span>Movies</span>
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={contentType === 'series'}
                   onClick={() => handleContentTypeChange('series')}
-                  className={`flex flex-1 items-center justify-center rounded-full px-2 py-1 text-xs font-semibold transition-all duration-300 active:scale-95 sm:flex-none sm:px-3 sm:py-1 sm:text-xs md:px-3.5 md:py-1.5 md:text-sm ${
+                  className={`flex flex-1 items-center justify-center rounded-full px-2 py-1 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light active:scale-95 sm:flex-none sm:px-3 sm:py-1 sm:text-xs md:px-3.5 md:py-1.5 md:text-sm ${
                     contentType === 'series'
                       ? 'bg-gradient-to-r from-stalker-light to-stalker-dark text-white shadow-lg shadow-stalker-dark/50'
-                      : 'text-gray-400 hover:bg-white/10 hover:text-white'
+                      : 'text-gray-300 hover:bg-white/10 hover:text-white'
                   }`}
                   data-focusable="true"
-                  tabIndex={-1}
                   title="Series"
                 >
-                  <span className="mr-1 sm:hidden">
+                  <span className="mr-1 sm:hidden" aria-hidden="true">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="h-4 w-4"
@@ -284,17 +341,18 @@ export const Header: React.FC<HeaderProps> = React.memo(
                   <span>Series</span>
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={contentType === 'tv'}
                   onClick={() => handleContentTypeChange('tv')}
-                  className={`flex flex-1 items-center justify-center rounded-full px-2 py-1 text-xs font-semibold transition-all duration-300 active:scale-95 sm:flex-none sm:px-3 sm:py-1 sm:text-xs md:px-3.5 md:py-1.5 md:text-sm ${
+                  className={`flex flex-1 items-center justify-center rounded-full px-2 py-1 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light active:scale-95 sm:flex-none sm:px-3 sm:py-1 sm:text-xs md:px-3.5 md:py-1.5 md:text-sm ${
                     contentType === 'tv'
                       ? 'bg-gradient-to-r from-stalker-light to-stalker-dark text-white shadow-lg shadow-stalker-dark/50'
-                      : 'text-gray-400 hover:bg-white/10 hover:text-white'
+                      : 'text-gray-300 hover:bg-white/10 hover:text-white'
                   }`}
                   data-focusable="true"
-                  tabIndex={-1}
                   title="TV"
                 >
-                  <span className="mr-1 sm:hidden">
+                  <span className="mr-1 sm:hidden" aria-hidden="true">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="h-4 w-4"
@@ -316,29 +374,51 @@ export const Header: React.FC<HeaderProps> = React.memo(
 
               {/* Action Controls Container */}
               <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto sm:gap-2">
-                {/* Search Input Form */}
+                {/* Accessible Search Combobox Form */}
                 <form
                   ref={searchContainerRef}
+                  role="search"
+                  aria-label={`Search ${scopeLabel}`}
                   onSubmit={(e) => {
                     setQuickOpen(false);
+                    setQuickActiveIndex(-1);
                     handleSearch(e);
                   }}
                   className="relative flex-grow sm:flex-grow-0"
                 >
-                  <div className="relative w-full">
+                  <div className="relative flex w-full items-center">
+                    <Search
+                      className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-gray-400"
+                      aria-hidden="true"
+                    />
                     <input
+                      ref={searchInputRef}
                       type="search"
                       name="search"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded={quickOpen && searchTerm.trim().length >= 2}
+                      aria-controls={listboxId}
+                      aria-activedescendant={activeOptionId}
+                      aria-label={searchPlaceholder}
+                      autoComplete="off"
+                      spellCheck={false}
                       value={searchTerm}
                       onChange={(e) => {
                         setSearchTerm(e.target.value);
+                        setQuickActiveIndex(-1);
                         setQuickOpen(true);
                       }}
                       onFocus={() => {
+                        if (blurTimerRef.current) {
+                          clearTimeout(blurTimerRef.current);
+                          blurTimerRef.current = null;
+                        }
+                        if (!isTizen) setIsSearchTyping(true);
                         if (searchTerm.trim().length >= 2) setQuickOpen(true);
                       }}
-                      placeholder="Search titles..."
-                      className="w-full rounded-full border border-white/10 bg-[#0b1120]/60 px-3.5 py-1.5 pr-8 text-xs text-gray-200 placeholder-gray-500 shadow-sm backdrop-blur-md transition-all duration-300 focus:bg-white/5 focus:outline-none focus:ring-1 focus:ring-stalker-light sm:w-36 sm:text-sm md:w-44 lg:w-56"
+                      placeholder={searchPlaceholder}
+                      className="w-full rounded-full border border-white/15 bg-[#0b1120]/80 py-1.5 pl-9 pr-14 text-xs text-gray-100 placeholder-gray-400 shadow-sm transition-all duration-200 focus:border-stalker-light/70 focus:bg-[#0b1120] focus:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light focus-visible:ring-offset-1 focus-visible:ring-offset-[#0b1120] sm:w-44 sm:text-sm md:w-52 lg:w-64 lg:focus:w-80 [&::-webkit-search-cancel-button]:hidden"
                       data-focusable="true"
                       readOnly={isTizen ? !isSearchActive : !isSearchTyping}
                       onClick={() => {
@@ -349,65 +429,112 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       onBlur={() => {
                         if (isTizen) setIsSearchActive(false);
                         setIsSearchTyping(false);
-                        setTimeout(() => setQuickOpen(false), 150);
+                        if (blurTimerRef.current) {
+                          clearTimeout(blurTimerRef.current);
+                        }
+                        blurTimerRef.current = setTimeout(() => {
+                          setQuickOpen(false);
+                          setQuickActiveIndex(-1);
+                        }, 150);
                       }}
                       onKeyDown={(e) => {
-                        if (quickOpen && quickResults.length > 0) {
-                          if (e.key === 'ArrowDown') {
-                            e.preventDefault();
-                            setQuickActiveIndex((prev) =>
-                              prev < quickResults.length - 1 ? prev + 1 : 0
-                            );
-                            return;
-                          }
-                          if (e.key === 'ArrowUp') {
-                            e.preventDefault();
-                            setQuickActiveIndex((prev) =>
-                              prev > 0 ? prev - 1 : quickResults.length - 1
-                            );
-                            return;
-                          }
-                          if (e.key === 'Escape') {
+                        const hasDropdown =
+                          quickOpen && quickResults.length > 0;
+                        if (e.key === 'ArrowDown' && hasDropdown) {
+                          e.preventDefault();
+                          setQuickActiveIndex((prev) =>
+                            prev < quickResults.length - 1 ? prev + 1 : 0
+                          );
+                          return;
+                        }
+                        if (e.key === 'ArrowUp' && hasDropdown) {
+                          e.preventDefault();
+                          setQuickActiveIndex((prev) =>
+                            prev > 0 ? prev - 1 : quickResults.length - 1
+                          );
+                          return;
+                        }
+                        if (e.key === 'Home' && hasDropdown) {
+                          e.preventDefault();
+                          setQuickActiveIndex(0);
+                          return;
+                        }
+                        if (e.key === 'End' && hasDropdown) {
+                          e.preventDefault();
+                          setQuickActiveIndex(quickResults.length - 1);
+                          return;
+                        }
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          if (quickOpen) {
                             setQuickOpen(false);
-                            return;
+                            setQuickActiveIndex(-1);
+                          } else if (searchTerm.length > 0) {
+                            setSearchTerm('');
+                            setQuickResults([]);
+                          } else {
+                            (e.target as HTMLInputElement).blur();
                           }
-                          if (e.key === 'Enter' && quickActiveIndex >= 0) {
-                            e.preventDefault();
-                            const chosen = quickResults[quickActiveIndex];
-                            if (chosen && onQuickSelect) {
-                              setQuickOpen(false);
-                              onQuickSelect(chosen);
-                              (e.target as HTMLInputElement).blur();
-                            }
-                            return;
+                          return;
+                        }
+                        if (
+                          e.key === 'Enter' &&
+                          hasDropdown &&
+                          quickActiveIndex >= 0
+                        ) {
+                          e.preventDefault();
+                          const chosen = quickResults[quickActiveIndex];
+                          if (chosen && onQuickSelect) {
+                            setQuickOpen(false);
+                            setQuickActiveIndex(-1);
+                            onQuickSelect(chosen);
+                            (e.target as HTMLInputElement).blur();
                           }
+                          return;
                         }
                         if (isSearchTyping && e.key === 'Enter') {
                           setQuickOpen(false);
+                          setQuickActiveIndex(-1);
                           handleSearch();
                           (e.target as HTMLInputElement).blur();
                         }
                       }}
                     />
-                    <button
-                      type="submit"
-                      className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 transition-colors duration-200 hover:text-white"
-                    >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="h-4 w-4"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
+
+                    {/* Right-side controls: shortcut hint OR clear button + submit */}
+                    <div className="absolute inset-y-0 right-1 flex items-center gap-0.5">
+                      {searchTerm.length > 0 ? (
+                        <button
+                          type="button"
+                          aria-label="Clear search"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setSearchTerm('');
+                            setQuickResults([]);
+                            setQuickActiveIndex(-1);
+                            setQuickOpen(false);
+                            searchInputRef.current?.focus();
+                          }}
+                          className="flex h-6 w-6 items-center justify-center rounded-full text-gray-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <kbd
+                          aria-hidden="true"
+                          className="mr-0.5 hidden rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-sans text-[10px] font-medium leading-none text-gray-300 sm:inline-flex"
+                        >
+                          /
+                        </kbd>
+                      )}
+                      <button
+                        type="submit"
+                        aria-label={`Submit ${scopeLabel} search`}
+                        className="flex h-6 w-6 items-center justify-center rounded-full text-gray-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light"
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                        />
-                      </svg>
-                    </button>
+                        <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
                   {quickOpen && (
@@ -416,8 +543,11 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       items={quickResults}
                       loading={quickLoading}
                       activeIndex={quickActiveIndex}
+                      listboxId={listboxId}
+                      scopeLabel={scopeLabel}
                       onSelect={(item) => {
                         setQuickOpen(false);
+                        setQuickActiveIndex(-1);
                         if (onQuickSelect) {
                           onQuickSelect(item);
                         } else {
@@ -427,6 +557,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
                       }}
                       onSearchAll={() => {
                         setQuickOpen(false);
+                        setQuickActiveIndex(-1);
                         handleSearch();
                       }}
                     />
@@ -435,11 +566,13 @@ export const Header: React.FC<HeaderProps> = React.memo(
 
                 {/* Sort Button */}
                 <button
+                  type="button"
                   onClick={cycleSort}
-                  className="flex flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0b1120]/60 p-2 text-gray-300 shadow-sm backdrop-blur-md transition-all duration-300 hover:bg-white/10 hover:text-white focus:outline-none focus:ring-1 focus:ring-stalker-light active:scale-95"
+                  className="flex flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#0b1120]/70 p-2 text-gray-200 shadow-sm backdrop-blur-md transition-all duration-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stalker-light active:scale-95"
                   data-focusable="true"
                   data-control="sort"
-                  title={`Sort: ${sort === 'alphabetic' ? 'A-Z' : sort === 'oldest' ? 'Oldest' : 'Latest'}`}
+                  title={`Sort: ${sortLabel}`}
+                  aria-label={`Sort: ${sortLabel}`}
                 >
                   {(!sort || sort === 'latest') && (
                     <SortDesc

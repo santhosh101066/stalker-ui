@@ -29,7 +29,10 @@ import {
 } from '@/services/services';
 import { useAuth } from '@/context/AuthContext';
 import { useVideoStore } from '@/stores/useVideoStore';
-import { useCastAndAirplay } from '@/components/organisms/player/useCastAndAirplay';
+import {
+  useCastAndAirplay,
+  type CastPlaybackSnapshot,
+} from '@/components/organisms/player/useCastAndAirplay';
 
 interface VideoProviderProps {
   children: ReactNode;
@@ -202,23 +205,6 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
 
   const mediaPoster =
     item?.screenshot_uri || seriesItem?.screenshot_uri || channelInfo?.screenshot_uri;
-
-  // --- Google Cast & AirPlay ---
-  const {
-    isCastAvailable,
-    isCasting,
-    isAirPlayAvailable,
-    promptGoogleCast,
-    promptAirPlay,
-  } = useCastAndAirplay({
-    videoRef: playerRef,
-    streamUrl,
-    rawStreamUrl,
-    title: mediaTitle,
-    poster: mediaPoster,
-    contentType,
-    isTizen,
-  });
 
   // --- Episodes Fetch ---
   useEffect(() => {
@@ -1351,93 +1337,137 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     resolveNextEpisode,
   ]);
 
-  const saveProgress = useCallback(() => {
-    if (contentType === 'tv') return;
-    const videoEl = playerRef.current;
-    const resolvedMediaId = mediaId || itemId || item?.id;
-    if (
-      !videoEl ||
-      !resolvedMediaId ||
-      !videoEl.duration ||
-      videoEl.duration <= 0 ||
-      videoEl.currentTime <= 2
-    ) {
-      return;
-    }
+  const saveProgress = useCallback(
+    (overrideSnapshot?: CastPlaybackSnapshot) => {
+      if (contentType === 'tv') return;
+      const videoEl = playerRef.current;
+      const resolvedMediaId = mediaId || itemId || item?.id;
+      const activeTime = overrideSnapshot
+        ? overrideSnapshot.currentTime
+        : videoEl?.currentTime ?? 0;
+      const activeDuration =
+        overrideSnapshot && overrideSnapshot.duration > 0
+          ? overrideSnapshot.duration
+          : videoEl?.duration && Number.isFinite(videoEl.duration)
+            ? videoEl.duration
+            : 0;
 
-    if (videoEl.currentTime / videoEl.duration >= 0.97) return;
+      if (
+        !resolvedMediaId ||
+        !activeDuration ||
+        activeDuration <= 0 ||
+        activeTime <= 2
+      ) {
+        return;
+      }
 
-    const targetKeyId =
-      itemId && itemId !== resolvedMediaId ? itemId : resolvedMediaId;
-    const rawBaseTitle =
-      seriesItem?.name ||
-      seriesItem?.title ||
-      item?.name ||
-      item?.title ||
-      '';
-    const cleanBaseTitle = String(rawBaseTitle)
-      .replace(/(?:\s*[-–—:]\s*(?:S\d+\s*)?(?:E|Ep|Episode)\s*\d+)+\s*$/i, '')
-      .trim();
-    const isSeriesEntry = Boolean(
-      seriesItem ||
-        contentType === 'series' ||
-        item?.is_series == 1 ||
-        item?.is_episode == 1 ||
-        item?.series_id
-    );
-    const canonicalSeriesId = isSeriesEntry
-      ? String(item?.series_id || seriesItem?.id || resolvedMediaId || '') || undefined
-      : undefined;
-    const progressData = {
-      id: targetKeyId,
-      playbackFileId: itemId || resolvedMediaId,
-      mediaId: resolvedMediaId,
-      movieId: canonicalSeriesId || resolvedMediaId,
-      series_id: canonicalSeriesId,
+      if (activeTime / activeDuration >= 0.97) return;
+
+      const targetKeyId =
+        itemId && itemId !== resolvedMediaId ? itemId : resolvedMediaId;
+      const rawBaseTitle =
+        seriesItem?.name ||
+        seriesItem?.title ||
+        item?.name ||
+        item?.title ||
+        '';
+      const cleanBaseTitle = String(rawBaseTitle)
+        .replace(/(?:\s*[-–—:]\s*(?:S\d+\s*)?(?:E|Ep|Episode)\s*\d+)+\s*$/i, '')
+        .trim();
+      const isSeriesEntry = Boolean(
+        seriesItem ||
+          contentType === 'series' ||
+          item?.is_series == 1 ||
+          item?.is_episode == 1 ||
+          item?.series_id
+      );
+      const canonicalSeriesId = isSeriesEntry
+        ? String(item?.series_id || seriesItem?.id || resolvedMediaId || '') || undefined
+        : undefined;
+      const progressData = {
+        id: targetKeyId,
+        playbackFileId: itemId || resolvedMediaId,
+        mediaId: resolvedMediaId,
+        movieId: canonicalSeriesId || resolvedMediaId,
+        series_id: canonicalSeriesId,
+        itemId,
+        episodeId: item?._episodeCardId || item?.id || itemId || null,
+        seasonId,
+        categoryId,
+        type: isSeriesEntry ? 'series' : contentType,
+        title: cleanBaseTitle,
+        currentTime: activeTime,
+        duration: activeDuration,
+        progressPercent: Math.round((activeTime / activeDuration) * 100),
+        timestamp: Date.now(),
+        name: cleanBaseTitle,
+        episodeTitle: item?.name || item?.title || '',
+        screenshot_uri: seriesItem?.screenshot_uri || item?.screenshot_uri || '',
+        is_series: isSeriesEntry ? 1 : 0,
+        cmd: item?.cmd || rawStreamUrl || '',
+        series_number: item?.series_number,
+        episodeCardId: item?._episodeCardId || item?.id || itemId || null,
+      };
+
+      saveUserProgress(
+        targetKeyId,
+        activeTime,
+        false,
+        progressData
+      ).catch((err) => {
+        console.error('Failed to save progress to DB:', err);
+      });
+    },
+    [
+      contentType,
+      mediaId,
       itemId,
-      episodeId: item?._episodeCardId || item?.id || itemId || null,
+      item,
       seasonId,
       categoryId,
-      type: isSeriesEntry ? 'series' : contentType,
-      title: cleanBaseTitle,
-      currentTime: videoEl.currentTime,
-      duration: videoEl.duration,
-      progressPercent: Math.round(
-        (videoEl.currentTime / videoEl.duration) * 100
-      ),
-      timestamp: Date.now(),
-      name: cleanBaseTitle,
-      episodeTitle: item?.name || item?.title || '',
-      screenshot_uri: seriesItem?.screenshot_uri || item?.screenshot_uri || '',
-      is_series: isSeriesEntry ? 1 : 0,
-      cmd: item?.cmd || rawStreamUrl || '',
-      series_number: item?.series_number,
-      episodeCardId: item?._episodeCardId || item?.id || itemId || null,
-    };
-
-    saveUserProgress(
-      targetKeyId,
-      videoEl.currentTime,
-      false,
-      progressData
-    ).catch((err) => {
-      console.error('Failed to save progress to DB:', err);
-    });
-  }, [
-    contentType,
-    mediaId,
-    itemId,
-    item,
-    seasonId,
-    categoryId,
-    seriesItem,
-    rawStreamUrl,
-  ]);
+      seriesItem,
+      rawStreamUrl,
+    ]
+  );
 
   const saveProgressRef = useRef(saveProgress);
   useEffect(() => {
     saveProgressRef.current = saveProgress;
   }, [saveProgress]);
+
+  const {
+    isCastAvailable,
+    isCasting,
+    isAirPlayAvailable,
+    promptGoogleCast,
+    promptAirPlay,
+    stopGoogleCast,
+    toggleCastPlayPause,
+    seekCastTo,
+    setCastVolumeLevel,
+    selectCastSubtitleTrack,
+    castCurrentTime,
+    castDuration,
+    castPaused,
+    castMuted,
+    castVolume,
+    castSubtitleTracks,
+    castActiveTrackId,
+  } = useCastAndAirplay({
+    videoRef: playerRef,
+    streamUrl,
+    rawStreamUrl,
+    title: mediaTitle,
+    poster: mediaPoster,
+    contentType,
+    isTizen,
+    onCastProgress: (snap) => saveProgressRef.current(snap),
+    onCastStop: (snap) => {
+      if (snap && snap.currentTime > 2) {
+        saveProgressRef.current(snap);
+      }
+    },
+  });
 
   useEffect(() => {
     if (contentType === 'tv') return;
@@ -1946,6 +1976,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       isAirPlayAvailable,
       promptGoogleCast,
       promptAirPlay,
+      stopGoogleCast,
+      toggleCastPlayPause,
+      seekCastTo,
+      setCastVolumeLevel,
+      selectCastSubtitleTrack,
+      castCurrentTime,
+      castDuration,
+      castPaused,
+      castMuted,
+      castVolume,
+      castSubtitleTracks,
+      castActiveTrackId,
 
       controlsVisible,
       cursorVisible,
@@ -2062,6 +2104,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       isAirPlayAvailable,
       promptGoogleCast,
       promptAirPlay,
+      stopGoogleCast,
+      toggleCastPlayPause,
+      seekCastTo,
+      setCastVolumeLevel,
+      selectCastSubtitleTrack,
+      castCurrentTime,
+      castDuration,
+      castPaused,
+      castMuted,
+      castVolume,
+      castSubtitleTracks,
+      castActiveTrackId,
       controlsVisible,
       cursorVisible,
       copied,

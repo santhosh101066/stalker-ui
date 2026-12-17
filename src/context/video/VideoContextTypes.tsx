@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
+import type { CastSubtitleTrack, CastPlaybackSnapshot } from '@/components/organisms/player/useCastAndAirplay';
+
+export type { CastSubtitleTrack, CastPlaybackSnapshot };
 
 export interface QualityOption {
   id: number; // -1 for Auto
@@ -76,6 +79,18 @@ export interface VideoContextType {
   isAirPlayAvailable: boolean;
   promptGoogleCast: () => void;
   promptAirPlay: () => void;
+  stopGoogleCast?: () => void;
+  toggleCastPlayPause?: () => void;
+  seekCastTo?: (seconds: number) => void;
+  setCastVolumeLevel?: (nextVol: number, nextMuted?: boolean) => void;
+  selectCastSubtitleTrack?: (trackId: number | null) => void;
+  castCurrentTime?: number;
+  castDuration?: number;
+  castPaused?: boolean;
+  castMuted?: boolean;
+  castVolume?: number;
+  castSubtitleTracks?: CastSubtitleTrack[];
+  castActiveTrackId?: number | null;
 
   // --- UI States ---
   useProxy: boolean;

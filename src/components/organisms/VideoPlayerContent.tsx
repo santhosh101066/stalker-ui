@@ -8,7 +8,18 @@ import EpisodeOverlay, {
 } from '@/components/organisms/EpisodeOverlay';
 import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
 import { KeyboardShortcutsModal } from '@/components/molecules/KeyboardShortcutsModal';
-import { AlertCircle, RotateCcw, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Cast,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Subtitles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import '@/components/organisms/VideoPlayerContent.css';
 
 import { BufferingOverlay } from '@/components/molecules/BufferingOverlay';
@@ -23,6 +34,18 @@ import { useVideoContext } from '@/context/video';
 
 import { usePlayerKeyNavigation } from './player/usePlayerKeyNavigation';
 import { usePlayerGestures } from './player/usePlayerGestures';
+
+const formatCastTime = (seconds: number): string => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+};
 
 const VideoPlayerContent: React.FC = () => {
   const {
@@ -95,6 +118,20 @@ const VideoPlayerContent: React.FC = () => {
     selectedCaptionTrack,
     favorites,
     recentChannels,
+
+    isCasting,
+    castCurrentTime = 0,
+    castDuration = 0,
+    castPaused = false,
+    castMuted = false,
+    castVolume = 1,
+    castSubtitleTracks = [],
+    castActiveTrackId = null,
+    toggleCastPlayPause,
+    seekCastTo,
+    setCastVolumeLevel,
+    selectCastSubtitleTrack,
+    stopGoogleCast,
   } = useVideoContext();
 
   const tvChannelListRef = useRef<TvChannelListRef>(null);
@@ -436,6 +473,223 @@ const VideoPlayerContent: React.FC = () => {
             </>
           )}
         </div>
+
+        {/* Active Chromecast Controller Overlay */}
+        {isCasting && (
+          <div
+            data-cast-controller="true"
+            className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-black/95 p-4 sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-zinc-900 p-5 text-white shadow-2xl shadow-black/90 sm:p-6">
+              {/* Header */}
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+                    <Cast className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                        Casting to Chromecast
+                      </span>
+                    </div>
+                    <h2 className="truncate text-base font-bold text-white sm:text-lg">
+                      {contentType === 'tv'
+                        ? channelInfo?.name || item?.name || 'Live TV'
+                        : contentType === 'series'
+                          ? seriesItem?.name || item?.name || 'Series'
+                          : item?.name || item?.title || 'Now Playing'}
+                    </h2>
+                    {contentType === 'series' && item?.title && (
+                      <p className="truncate text-xs text-zinc-400">
+                        {item.title}
+                      </p>
+                    )}
+                    {contentType === 'tv' && channelInfo?.number && (
+                      <p className="text-xs text-zinc-400">
+                        Channel {channelInfo.number}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="shrink-0 rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-white"
+                >
+                  Back
+                </button>
+              </div>
+
+              {/* Seek / Progress (VOD & Series) */}
+              {contentType !== 'tv' ? (
+                <div className="mt-6 space-y-2">
+                  <input
+                    type="range"
+                    aria-label="Cast playback position"
+                    min={0}
+                    max={Math.max(castDuration, 1)}
+                    step={1}
+                    value={Math.min(
+                      castCurrentTime,
+                      Math.max(castDuration, 1)
+                    )}
+                    onChange={(e) => seekCastTo?.(Number(e.target.value))}
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-700 accent-emerald-400"
+                  />
+                  <div className="flex items-center justify-between text-xs tabular-nums text-zinc-400">
+                    <span>{formatCastTime(castCurrentTime)}</span>
+                    <span>
+                      {castDuration > 0
+                        ? formatCastTime(castDuration)
+                        : '--:--'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-5 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400">
+                  <span className="h-2 w-2 rounded-full bg-red-500" />
+                  <span>LIVE Broadcast</span>
+                </div>
+              )}
+
+              {/* Transport Controls */}
+              <div className="mt-5 flex items-center justify-center gap-4">
+                {contentType !== 'tv' && (
+                  <button
+                    type="button"
+                    aria-label="Rewind 10 seconds"
+                    onClick={() =>
+                      seekCastTo?.(Math.max(0, castCurrentTime - 10))
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white active:scale-95"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-label={castPaused ? 'Play on Chromecast' : 'Pause on Chromecast'}
+                  onClick={() => toggleCastPlayPause?.()}
+                  className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/25 transition-colors hover:bg-emerald-400 active:scale-95"
+                >
+                  {castPaused ? (
+                    <Play className="ml-0.5 h-6 w-6 fill-current" />
+                  ) : (
+                    <Pause className="h-6 w-6 fill-current" />
+                  )}
+                </button>
+
+                {contentType !== 'tv' && (
+                  <button
+                    type="button"
+                    aria-label="Forward 10 seconds"
+                    onClick={() =>
+                      seekCastTo?.(
+                        castDuration > 0
+                          ? Math.min(castDuration, castCurrentTime + 10)
+                          : castCurrentTime + 10
+                      )
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white active:scale-95"
+                  >
+                    <RotateCw className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Volume & Mute */}
+              <div className="mt-6 flex items-center gap-3 rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5">
+                <button
+                  type="button"
+                  aria-label={castMuted ? 'Unmute Chromecast' : 'Mute Chromecast'}
+                  onClick={() => setCastVolumeLevel?.(castVolume, !castMuted)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+                >
+                  {castMuted || castVolume <= 0 ? (
+                    <VolumeX className="h-4 w-4 text-red-400" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  aria-label="Cast volume"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={castMuted ? 0 : castVolume}
+                  onChange={(e) => {
+                    const nextVol = Number(e.target.value);
+                    setCastVolumeLevel?.(nextVol, nextVol === 0);
+                  }}
+                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-700 accent-emerald-400"
+                />
+                <span className="w-9 shrink-0 text-right text-xs tabular-nums text-zinc-400">
+                  {castMuted ? '0%' : `${Math.round(castVolume * 100)}%`}
+                </span>
+              </div>
+
+              {/* Subtitle Tracks */}
+              <div className="mt-4 rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+                  <Subtitles className="h-4 w-4 text-zinc-400" />
+                  <span>Subtitles</span>
+                  {castSubtitleTracks.length === 0 && (
+                    <span className="ml-auto text-[11px] text-zinc-500">
+                      No tracks exposed by receiver
+                    </span>
+                  )}
+                </div>
+                {castSubtitleTracks.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => selectCastSubtitleTrack?.(null)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                        castActiveTrackId === null
+                          ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                          : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white'
+                      }`}
+                    >
+                      Off
+                    </button>
+                    {castSubtitleTracks.map((track) => (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => selectCastSubtitleTrack?.(track.id)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                          castActiveTrackId === track.id
+                            ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                            : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white'
+                        }`}
+                      >
+                        {track.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Stop Casting */}
+              <div className="mt-5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => stopGoogleCast?.()}
+                  className="flex items-center gap-2 rounded-xl bg-red-600/90 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-red-600/25 transition-colors hover:bg-red-500 active:scale-95"
+                >
+                  <Cast className="h-4 w-4" />
+                  <span>Stop Casting</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TV Channel List Overlay */}
         {showChannelList &&
