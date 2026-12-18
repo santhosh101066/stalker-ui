@@ -178,6 +178,16 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     null
   );
   const [subtitles, setSubtitles] = useState<any[]>([]);
+  const [subtitleOffset, setSubtitleOffsetState] = useState<number>(0);
+  const [isOnlineSubModalOpen, setIsOnlineSubModalOpen] = useState<boolean>(false);
+  const localCurrentTimeRef = useRef<number>(0);
+  const reloadCastWithSubtitleRef = useRef<
+    ((sub: { id: string; label: string; src: string; srclang?: string } | null, nextOffset?: number) => void) | null
+  >(null);
+
+  useEffect(() => {
+    localCurrentTimeRef.current = currentTime;
+  }, [currentTime]);
 
   const [fitMode, setFitMode] = useState<VideoFitMode>(
     (user?.preferences?.videoFitMode as VideoFitMode) || 'contain'
@@ -195,13 +205,61 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
   const isFavorite = channelInfo ? favorites.includes(channelInfo.id) : false;
   const showSettingsButton = true;
 
-  const mediaTitle =
-    item?.title ||
-    item?.name ||
-    seriesItem?.title ||
-    seriesItem?.name ||
-    channelInfo?.name ||
-    'Video';
+  const castSeriesTitle = useMemo(() => {
+    const raw = seriesItem?.name || seriesItem?.title || '';
+    return String(raw)
+      .replace(/(?:\s*[-–—:]\s*(?:S\d+\s*)?(?:E|Ep|Episode)\s*\d+)+\s*$/i, '')
+      .trim();
+  }, [seriesItem]);
+
+  const castEpisodeLabel = useMemo(() => {
+    const rawTitle = String(item?.title || item?.name || '').trim();
+    const epNum = item?.series_number ?? item?.episode_number;
+    const seasonNum = item?.season_number;
+
+    if (rawTitle && castSeriesTitle && rawTitle.toLowerCase() !== castSeriesTitle.toLowerCase()) {
+      return seasonNum && !/s\d+/i.test(rawTitle)
+        ? `S${seasonNum} • ${rawTitle}`
+        : rawTitle;
+    }
+    if (epNum !== undefined && epNum !== null && String(epNum).trim() !== '') {
+      return seasonNum ? `S${seasonNum} • Episode ${epNum}` : `Episode ${epNum}`;
+    }
+    return '';
+  }, [item, castSeriesTitle]);
+
+  const mediaTitle = useMemo(() => {
+    if (contentType === 'tv') {
+      return channelInfo?.name || item?.name || item?.title || 'Live TV';
+    }
+    if (contentType === 'series' || seriesItem) {
+      if (castSeriesTitle && castEpisodeLabel) {
+        if (castEpisodeLabel.toLowerCase().startsWith(castSeriesTitle.toLowerCase())) {
+          return castEpisodeLabel;
+        }
+        return `${castSeriesTitle} - ${castEpisodeLabel}`;
+      }
+      if (castSeriesTitle) return castSeriesTitle;
+      if (castEpisodeLabel) return castEpisodeLabel;
+    }
+    return (
+      item?.title ||
+      item?.name ||
+      seriesItem?.title ||
+      seriesItem?.name ||
+      channelInfo?.name ||
+      'Video'
+    );
+  }, [contentType, channelInfo, item, seriesItem, castSeriesTitle, castEpisodeLabel]);
+
+  const castSnapshotRef = useRef<CastPlaybackSnapshot>({
+    currentTime: 0,
+    duration: 0,
+    isPaused: false,
+  });
+  const isCastingRef = useRef(false);
+  const pendingCastResumeTimeRef = useRef<number | null>(null);
+  const playNextEpisodeRef = useRef<(() => void) | null>(null);
 
   const mediaPoster =
     item?.screenshot_uri || seriesItem?.screenshot_uri || channelInfo?.screenshot_uri;
@@ -433,6 +491,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     setSelectedAudioTrack(0);
     setHlsSubtitleTracks([]);
     setSelectedCaptionTrack('off');
+    setSubtitleOffsetState(0);
     hasRestoredProgress.current = false;
     hasUserSeekedRef.current = false;
     hasAutoPlayedRef.current = false;
@@ -1260,7 +1319,12 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     if (hasCompletedPlayback.current) return;
     hasCompletedPlayback.current = true;
 
-    const dur = playerRef.current?.duration || 0;
+    const dur =
+      (playerRef.current?.duration && Number.isFinite(playerRef.current.duration)
+        ? playerRef.current.duration
+        : 0) ||
+      castSnapshotRef.current.duration ||
+      0;
     let nextEp: any = null;
     if (contentType === 'series' && episodes.length > 0 && item) {
       nextEp = resolveNextEpisode(episodes, item, itemId);
@@ -1342,12 +1406,14 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       if (contentType === 'tv') return;
       const videoEl = playerRef.current;
       const resolvedMediaId = mediaId || itemId || item?.id;
-      const activeTime = overrideSnapshot
-        ? overrideSnapshot.currentTime
+      const effectiveSnap =
+        overrideSnapshot ?? (isCastingRef.current ? castSnapshotRef.current : undefined);
+      const activeTime = effectiveSnap
+        ? effectiveSnap.currentTime
         : videoEl?.currentTime ?? 0;
       const activeDuration =
-        overrideSnapshot && overrideSnapshot.duration > 0
-          ? overrideSnapshot.duration
+        effectiveSnap && effectiveSnap.duration > 0
+          ? effectiveSnap.duration
           : videoEl?.duration && Number.isFinite(videoEl.duration)
             ? videoEl.duration
             : 0;
@@ -1435,6 +1501,67 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     saveProgressRef.current = saveProgress;
   }, [saveProgress]);
 
+  const castMetaPayload = useMemo(
+    () => ({
+      mediaId,
+      itemId,
+      seriesId:
+        item?.series_id || (seriesItem as any)?.id || (contentType === 'series' ? mediaId : null),
+      seasonId,
+      categoryId,
+      seriesTitle: castSeriesTitle || undefined,
+      episodeLabel: castEpisodeLabel || undefined,
+      poster: mediaPoster,
+      isSeries: contentType === 'series' || Boolean(seriesItem),
+      series_number: item?.series_number ?? item?.episode_number,
+      episodeCardId: item?._episodeCardId || item?.id || itemId || null,
+    }),
+    [mediaId, itemId, item, seriesItem, contentType, seasonId, categoryId, castSeriesTitle, castEpisodeLabel, mediaPoster]
+  );
+
+  const setSubtitleOffset = useCallback(
+    (nextOffset: number) => {
+      const clamped = Math.round(Math.max(-600, Math.min(600, nextOffset)) * 10) / 10;
+      setSubtitleOffsetState(clamped);
+      if (isCastingRef.current) {
+        const activeExternal = subtitles.find((s: any) => String(s.id) === selectedCaptionTrack) || null;
+        reloadCastWithSubtitleRef.current?.(activeExternal, clamped);
+      }
+    },
+    [subtitles, selectedCaptionTrack]
+  );
+
+  const adjustSubtitleOffset = useCallback(
+    (delta: number) => {
+      setSubtitleOffsetState((prev) => {
+        const clamped = Math.round(Math.max(-600, Math.min(600, prev + delta)) * 10) / 10;
+        if (isCastingRef.current) {
+          const activeExternal = subtitles.find((s: any) => String(s.id) === selectedCaptionTrack) || null;
+          reloadCastWithSubtitleRef.current?.(activeExternal, clamped);
+        }
+        return clamped;
+      });
+    },
+    [subtitles, selectedCaptionTrack]
+  );
+
+  const addAndSelectOnlineSubtitle = useCallback(
+    (sub: { id: string; label: string; src: string; srclang: string }) => {
+      setSubtitles((prev) => {
+        if (prev.some((s: any) => s.id === sub.id || s.src === sub.src)) {
+          return prev;
+        }
+        return [...prev, sub];
+      });
+      setSubtitleOffsetState(0);
+      setSelectedCaptionTrack(sub.id);
+      if (isCastingRef.current) {
+        reloadCastWithSubtitleRef.current?.(sub, 0);
+      }
+    },
+    [setSelectedCaptionTrack]
+  );
+
   const {
     isCastAvailable,
     isCasting,
@@ -1446,6 +1573,8 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     seekCastTo,
     setCastVolumeLevel,
     selectCastSubtitleTrack,
+    reloadCastWithSubtitle,
+    getCastSnapshot,
     castCurrentTime,
     castDuration,
     castPaused,
@@ -1453,21 +1582,56 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     castVolume,
     castSubtitleTracks,
     castActiveTrackId,
+    activeCastMeta,
   } = useCastAndAirplay({
     videoRef: playerRef,
+    currentTimeRef: localCurrentTimeRef,
     streamUrl,
     rawStreamUrl,
     title: mediaTitle,
+    seriesTitle: castSeriesTitle || undefined,
+    episodeLabel: castEpisodeLabel || undefined,
     poster: mediaPoster,
     contentType,
     isTizen,
-    onCastProgress: (snap) => saveProgressRef.current(snap),
+    externalSubtitles: subtitles,
+    subtitleOffset,
+    castMeta: castMetaPayload,
+    onCastProgress: (snap) => {
+      castSnapshotRef.current = snap;
+      saveProgressRef.current(snap);
+    },
     onCastStop: (snap) => {
-      if (snap && snap.currentTime > 2) {
-        saveProgressRef.current(snap);
+      if (snap) {
+        castSnapshotRef.current = snap;
+        if (snap.currentTime > 2) {
+          saveProgressRef.current(snap);
+          if (contentType !== 'tv') {
+            pendingCastResumeTimeRef.current = snap.currentTime;
+          }
+        }
+      }
+    },
+    onCastEnded: (snap) => {
+      castSnapshotRef.current = snap;
+      if (contentType === 'series' && episodes.length > 0 && onEpisodeSelect) {
+        playNextEpisodeRef.current?.();
       }
     },
   });
+
+  useEffect(() => {
+    isCastingRef.current = isCasting;
+    reloadCastWithSubtitleRef.current = reloadCastWithSubtitle;
+    if (isCasting) {
+      castSnapshotRef.current = getCastSnapshot();
+    }
+  }, [isCasting, castCurrentTime, castDuration, castPaused, getCastSnapshot, reloadCastWithSubtitle]);
+
+  const castDisplayTitle =
+    activeCastMeta?.title || mediaTitle;
+  const castSubtitleText =
+    activeCastMeta?.episodeLabel || castEpisodeLabel || '';
 
   useEffect(() => {
     if (contentType === 'tv') return;
@@ -1489,7 +1653,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       window.removeEventListener('beforeunload', handleSaveNow);
       saveProgressRef.current();
     };
-  }, [contentType, streamUrl]);
+  }, [contentType, streamUrl, isCasting]);
 
   const handleBackWithProgress = useCallback(() => {
     saveProgressRef.current?.();
@@ -1515,6 +1679,19 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       }
     }
 
+    if (pendingCastResumeTimeRef.current !== null && contentType !== 'tv') {
+      const resumeAt = pendingCastResumeTimeRef.current;
+      pendingCastResumeTimeRef.current = null;
+      if (resumeAt > 2 && (!Number.isFinite(videoEl.duration) || resumeAt < videoEl.duration)) {
+        try {
+          videoEl.currentTime = resumeAt;
+          setCurrentTime(resumeAt);
+        } catch {
+          /* ignore seek errors before metadata */
+        }
+      }
+    }
+
     if (!hasAutoPlayedRef.current && videoEl.paused) {
       hasAutoPlayedRef.current = true;
       videoEl.play().catch((err) => {
@@ -1525,7 +1702,7 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
         }
       });
     }
-  }, [initialPlaybackState]);
+  }, [initialPlaybackState, contentType]);
 
   const handleTimeUpdate = useCallback(() => {
     const videoEl = playerRef.current;
@@ -1800,6 +1977,42 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
     findCurrentEpisodeIndex,
   ]);
 
+  useEffect(() => {
+    playNextEpisodeRef.current = playNextEpisode;
+  }, [playNextEpisode]);
+
+  const hasNextEpisode = useMemo(() => {
+    if (contentType !== 'series' || episodes.length === 0 || !item) return false;
+    const nextEp = resolveNextEpisode(episodes, item, itemId);
+    if (nextEp) return true;
+    const curIndex = findCurrentEpisodeIndex(episodes, item, itemId);
+    return (
+      curIndex !== -1 &&
+      curIndex === episodes.length - 1 &&
+      Boolean(onLoadMoreEpisodes)
+    );
+  }, [contentType, episodes, item, itemId, resolveNextEpisode, findCurrentEpisodeIndex, onLoadMoreEpisodes]);
+
+  const hasPrevEpisode = useMemo(() => {
+    if (contentType !== 'series' || episodes.length <= 1 || !item) return false;
+    const curIndex = findCurrentEpisodeIndex(episodes, item, itemId);
+    if (curIndex === -1) return false;
+    const getEpNum = (ep: any) => {
+      const numVal = ep.series_number ?? ep.episode_number;
+      return numVal !== undefined ? Number(numVal) : NaN;
+    };
+    const firstEpNum = getEpNum(episodes[0]);
+    const lastEpNum = getEpNum(episodes[episodes.length - 1]);
+    const isDescending =
+      !isNaN(firstEpNum) && !isNaN(lastEpNum) && firstEpNum > lastEpNum;
+    const curEpNum = getEpNum(episodes[curIndex]);
+    if (!isNaN(curEpNum) && episodes.some((ep: any) => getEpNum(ep) === curEpNum - 1)) {
+      return true;
+    }
+    const prevIndex = isDescending ? curIndex + 1 : curIndex - 1;
+    return prevIndex >= 0 && prevIndex < episodes.length;
+  }, [contentType, episodes, item, itemId, findCurrentEpisodeIndex]);
+
   const cycleFitMode = useCallback(() => {
     const FIT_MODES: VideoFitMode[] = ['contain', 'cover', 'fill'];
     setFitMode(
@@ -1988,6 +2201,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       castVolume,
       castSubtitleTracks,
       castActiveTrackId,
+      activeCastMeta,
+      castDisplayTitle,
+      castSubtitleText,
+      hasNextEpisode,
+      hasPrevEpisode,
+      subtitleOffset,
+      setSubtitleOffset,
+      adjustSubtitleOffset,
+      isOnlineSubModalOpen,
+      setIsOnlineSubModalOpen,
+      addAndSelectOnlineSubtitle,
+      castSeriesTitle,
 
       controlsVisible,
       cursorVisible,
@@ -2116,6 +2341,18 @@ export const VideoProvider: React.FC<VideoProviderProps> = ({
       castVolume,
       castSubtitleTracks,
       castActiveTrackId,
+      activeCastMeta,
+      castDisplayTitle,
+      castSubtitleText,
+      hasNextEpisode,
+      hasPrevEpisode,
+      subtitleOffset,
+      setSubtitleOffset,
+      adjustSubtitleOffset,
+      isOnlineSubModalOpen,
+      setIsOnlineSubModalOpen,
+      addAndSelectOnlineSubtitle,
+      castSeriesTitle,
       controlsVisible,
       cursorVisible,
       copied,

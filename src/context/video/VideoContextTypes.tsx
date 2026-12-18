@@ -1,9 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createContext, type RefObject } from 'react';
 import type { VideoFitMode, SeekOverlayData } from '@/types';
-import type { CastSubtitleTrack, CastPlaybackSnapshot } from '@/components/organisms/player/useCastAndAirplay';
+import type {
+  CastSubtitleTrack,
+  CastPlaybackSnapshot,
+  ActiveCastMeta,
+} from '@/components/organisms/player/useCastAndAirplay';
 
-export type { CastSubtitleTrack, CastPlaybackSnapshot };
+export type { CastSubtitleTrack, CastPlaybackSnapshot, ActiveCastMeta };
 
 export interface QualityOption {
   id: number; // -1 for Auto
@@ -91,6 +95,23 @@ export interface VideoContextType {
   castVolume?: number;
   castSubtitleTracks?: CastSubtitleTrack[];
   castActiveTrackId?: number | null;
+  activeCastMeta?: ActiveCastMeta | null;
+  castDisplayTitle?: string;
+  castSubtitleText?: string;
+  hasNextEpisode?: boolean;
+  hasPrevEpisode?: boolean;
+  subtitleOffset?: number;
+  adjustSubtitleOffset?: (delta: number) => void;
+  setSubtitleOffset?: (offset: number) => void;
+  isOnlineSubModalOpen?: boolean;
+  setIsOnlineSubModalOpen?: (v: boolean) => void;
+  addAndSelectOnlineSubtitle?: (sub: {
+    id: string;
+    label: string;
+    src: string;
+    srclang: string;
+  }) => void;
+  castSeriesTitle?: string;
 
   // --- UI States ---
   useProxy: boolean;

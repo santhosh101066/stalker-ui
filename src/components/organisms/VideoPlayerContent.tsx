@@ -8,13 +8,17 @@ import EpisodeOverlay, {
 } from '@/components/organisms/EpisodeOverlay';
 import { ErrorReportModal } from '@/components/molecules/ErrorReportModal';
 import { KeyboardShortcutsModal } from '@/components/molecules/KeyboardShortcutsModal';
+import { OnlineSubtitleModal } from '@/components/molecules/OnlineSubtitleModal';
 import {
   AlertCircle,
   Cast,
+  List,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
   Subtitles,
   Volume2,
   VolumeX,
@@ -127,6 +131,17 @@ const VideoPlayerContent: React.FC = () => {
     castVolume = 1,
     castSubtitleTracks = [],
     castActiveTrackId = null,
+    castDisplayTitle,
+    castSubtitleText,
+    castSeriesTitle,
+    hasNextEpisode = false,
+    hasPrevEpisode = false,
+    subtitleOffset = 0,
+    adjustSubtitleOffset,
+    setSubtitleOffset,
+    isOnlineSubModalOpen = false,
+    setIsOnlineSubModalOpen,
+    addAndSelectOnlineSubtitle,
     toggleCastPlayPause,
     seekCastTo,
     setCastVolumeLevel,
@@ -380,6 +395,9 @@ const VideoPlayerContent: React.FC = () => {
         }}
         className={`stalker-player-container group relative h-full w-full overflow-hidden bg-black ${!cursorVisible && !controlsVisible ? 'cursor-none' : ''}`}
       >
+        {/* Do NOT render <video> container or local overlays while casting */}
+        {!isCasting && (
+          <>
         {/* Native HTML5 <video> element */}
         <video
           ref={playerRef}
@@ -473,6 +491,8 @@ const VideoPlayerContent: React.FC = () => {
             </>
           )}
         </div>
+          </>
+        )}
 
         {/* Active Chromecast Controller Overlay */}
         {isCasting && (
@@ -497,15 +517,14 @@ const VideoPlayerContent: React.FC = () => {
                       </span>
                     </div>
                     <h2 className="truncate text-base font-bold text-white sm:text-lg">
-                      {contentType === 'tv'
-                        ? channelInfo?.name || item?.name || 'Live TV'
-                        : contentType === 'series'
-                          ? seriesItem?.name || item?.name || 'Series'
-                          : item?.name || item?.title || 'Now Playing'}
+                      {castDisplayTitle ||
+                        (contentType === 'tv'
+                          ? channelInfo?.name || item?.name || 'Live TV'
+                          : seriesItem?.name || item?.name || item?.title || 'Now Playing')}
                     </h2>
-                    {contentType === 'series' && item?.title && (
+                    {contentType === 'series' && castSubtitleText && (
                       <p className="truncate text-xs text-zinc-400">
-                        {item.title}
+                        {castSubtitleText}
                       </p>
                     )}
                     {contentType === 'tv' && channelInfo?.number && (
@@ -557,7 +576,19 @@ const VideoPlayerContent: React.FC = () => {
               )}
 
               {/* Transport Controls */}
-              <div className="mt-5 flex items-center justify-center gap-4">
+              <div className="mt-5 flex items-center justify-center gap-3 sm:gap-4">
+                {contentType === 'series' && episodes && episodes.length > 0 && (
+                  <button
+                    type="button"
+                    aria-label="Previous episode"
+                    disabled={!hasPrevEpisode}
+                    onClick={() => playPrevEpisode?.()}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <SkipBack className="h-4 w-4" />
+                  </button>
+                )}
+
                 {contentType !== 'tv' && (
                   <button
                     type="button"
@@ -600,7 +631,43 @@ const VideoPlayerContent: React.FC = () => {
                     <RotateCw className="h-4 w-4" />
                   </button>
                 )}
+
+                {contentType === 'series' && episodes && episodes.length > 0 && (
+                  <button
+                    type="button"
+                    aria-label="Next episode"
+                    disabled={!hasNextEpisode}
+                    onClick={() => playNextEpisode?.()}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-zinc-800 text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <SkipForward className="h-4 w-4" />
+                  </button>
+                )}
               </div>
+
+              {/* Episode Quick Actions */}
+              {contentType === 'series' && episodes && episodes.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowEpisodeList(true)}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white"
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    <span>Episodes ({episodes.length})</span>
+                  </button>
+                  {hasNextEpisode && (
+                    <button
+                      type="button"
+                      onClick={() => playNextEpisode?.()}
+                      className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 transition-colors hover:bg-emerald-500/30"
+                    >
+                      <SkipForward className="h-3.5 w-3.5" />
+                      <span>Next Episode</span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Volume & Mute */}
               <div className="mt-6 flex items-center gap-3 rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5">
@@ -634,18 +701,57 @@ const VideoPlayerContent: React.FC = () => {
                 </span>
               </div>
 
-              {/* Subtitle Tracks */}
-              <div className="mt-4 rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5">
-                <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
-                  <Subtitles className="h-4 w-4 text-zinc-400" />
-                  <span>Subtitles</span>
-                  {castSubtitleTracks.length === 0 && (
-                    <span className="ml-auto text-[11px] text-zinc-500">
-                      No tracks exposed by receiver
-                    </span>
-                  )}
+              {/* Subtitle Tracks + Online Search + Offset */}
+              <div className="mt-4 space-y-2.5 rounded-xl border border-white/5 bg-zinc-950/60 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-300">
+                  <div className="flex items-center gap-2">
+                    <Subtitles className="h-4 w-4 text-zinc-400" />
+                    <span>Subtitles</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsOnlineSubModalOpen?.(true)}
+                    className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 transition-colors hover:bg-emerald-500/25"
+                  >
+                    Search Online
+                  </button>
                 </div>
-                {castSubtitleTracks.length > 0 && (
+
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-zinc-900/90 px-2.5 py-1.5 text-xs">
+                  <span className="text-zinc-400">Sync Offset</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Decrease Cast subtitle offset by 0.5 seconds"
+                      onClick={() => adjustSubtitleOffset?.(-0.5)}
+                      className="rounded bg-zinc-800 px-2 py-0.5 font-semibold text-white hover:bg-zinc-700"
+                    >
+                      -0.5s
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Reset Cast subtitle offset"
+                      onClick={() => setSubtitleOffset?.(0)}
+                      className="min-w-[44px] text-center tabular-nums text-emerald-300 hover:underline"
+                    >
+                      {subtitleOffset > 0 ? `+${subtitleOffset.toFixed(1)}s` : `${subtitleOffset.toFixed(1)}s`}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Increase Cast subtitle offset by 0.5 seconds"
+                      onClick={() => adjustSubtitleOffset?.(0.5)}
+                      className="rounded bg-zinc-800 px-2 py-0.5 font-semibold text-white hover:bg-zinc-700"
+                    >
+                      +0.5s
+                    </button>
+                  </div>
+                </div>
+
+                {castSubtitleTracks.length === 0 ? (
+                  <p className="text-[11px] text-zinc-500">
+                    No receiver tracks active — use Search Online to load SubDL subtitles.
+                  </p>
+                ) : (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <button
                       type="button"
@@ -899,6 +1005,20 @@ const VideoPlayerContent: React.FC = () => {
           isOpen={isShortcutsHelpOpen}
           onClose={() => setIsShortcutsHelpOpen(false)}
           contentType={contentType}
+        />
+
+        <OnlineSubtitleModal
+          isOpen={isOnlineSubModalOpen}
+          onClose={() => setIsOnlineSubModalOpen?.(false)}
+          defaultTitle={
+            contentType === 'series'
+              ? castSeriesTitle || seriesItem?.name || seriesItem?.title || item?.name || ''
+              : item?.name || item?.title || ''
+          }
+          contentType={contentType}
+          defaultSeason={item?.season_number}
+          defaultEpisode={item?.series_number ?? item?.episode_number}
+          onSelectSubtitle={(sub) => addAndSelectOnlineSubtitle?.(sub)}
         />
 
         <ErrorReportModal

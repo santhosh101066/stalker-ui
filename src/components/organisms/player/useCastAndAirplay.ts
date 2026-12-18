@@ -14,32 +14,119 @@ export interface CastPlaybackSnapshot {
   isPaused: boolean;
 }
 
+export interface ActiveCastMeta {
+  mediaId?: string | null;
+  itemId?: string | null;
+  seriesId?: string | null;
+  seasonId?: string | null;
+  categoryId?: string | null;
+  contentType: 'movie' | 'series' | 'tv';
+  title: string;
+  seriesTitle?: string;
+  episodeLabel?: string;
+  streamUrl: string;
+  poster?: string;
+  isSeries?: boolean;
+  series_number?: number | string;
+  episodeCardId?: string | null;
+  timestamp: number;
+}
+
+export interface CastExternalSubtitle {
+  id: string;
+  label: string;
+  src: string;
+  srclang?: string;
+}
+
 interface UseCastAndAirplayProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  currentTimeRef?: React.RefObject<number>;
   streamUrl?: string | null;
   rawStreamUrl?: string | null;
   title: string;
+  seriesTitle?: string;
+  episodeLabel?: string;
   poster?: string;
   contentType: 'movie' | 'series' | 'tv';
   isTizen: boolean;
+  externalSubtitles?: CastExternalSubtitle[];
+  subtitleOffset?: number;
+  castMeta?: Omit<ActiveCastMeta, 'streamUrl' | 'timestamp' | 'title' | 'contentType'>;
   onCastProgress?: (snapshot: CastPlaybackSnapshot) => void;
   onCastStop?: (snapshot?: CastPlaybackSnapshot) => void;
+  onCastEnded?: (snapshot: CastPlaybackSnapshot) => void;
 }
 
 const CAST_SDK_URL =
   'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
 const DEFAULT_RECEIVER_APP_ID = 'CC1AD845';
+const ACTIVE_CAST_STORAGE_KEY = 'stalker_active_cast';
+
+function readStoredCastMeta(): ActiveCastMeta | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_CAST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.title) {
+      return parsed as ActiveCastMeta;
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return null;
+}
+
+function writeStoredCastMeta(meta: ActiveCastMeta | null): void {
+  try {
+    if (!meta) {
+      localStorage.removeItem(ACTIVE_CAST_STORAGE_KEY);
+    } else {
+      localStorage.setItem(ACTIVE_CAST_STORAGE_KEY, JSON.stringify(meta));
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+function toAbsoluteUrl(url: string): string {
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  return `${window.location.origin}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+function withSubtitleOffset(src: string, offsetSeconds: number): string {
+  const abs = toAbsoluteUrl(src);
+  if (!abs.includes('/api/v2/subtitles/vtt')) return abs;
+  try {
+    const u = new URL(abs);
+    if (offsetSeconds && Number.isFinite(offsetSeconds)) {
+      u.searchParams.set('offset', String(offsetSeconds));
+    } else {
+      u.searchParams.delete('offset');
+    }
+    return u.toString();
+  } catch {
+    return abs;
+  }
+}
 
 export function useCastAndAirplay({
   videoRef,
+  currentTimeRef,
   streamUrl,
   rawStreamUrl,
   title,
+  seriesTitle,
+  episodeLabel,
   poster,
   contentType,
   isTizen,
+  externalSubtitles = [],
+  subtitleOffset = 0,
+  castMeta,
   onCastProgress,
   onCastStop,
+  onCastEnded,
 }: UseCastAndAirplayProps) {
   const [isCastAvailable, setIsCastAvailable] = useState(false);
   const [isCasting, setIsCasting] = useState(false);
@@ -51,16 +138,23 @@ export function useCastAndAirplay({
   const [castVolume, setCastVolume] = useState(1);
   const [castSubtitleTracks, setCastSubtitleTracks] = useState<CastSubtitleTrack[]>([]);
   const [castActiveTrackId, setCastActiveTrackId] = useState<number | null>(null);
+  const [activeCastMeta, setActiveCastMeta] = useState<ActiveCastMeta | null>(null);
 
   const onCastProgressRef = useRef(onCastProgress);
   onCastProgressRef.current = onCastProgress;
   const onCastStopRef = useRef(onCastStop);
   onCastStopRef.current = onCastStop;
+  const onCastEndedRef = useRef(onCastEnded);
+  onCastEndedRef.current = onCastEnded;
+
   const castSnapshotRef = useRef<CastPlaybackSnapshot>({
     currentTime: 0,
     duration: 0,
     isPaused: false,
   });
+  const lastLoadedUrlRef = useRef<string | null>(null);
+  const finishedContentIdRef = useRef<string | null>(null);
+  const isLoadingMediaRef = useRef(false);
 
   const stopLocalPlayerForCast = useCallback(() => {
     const videoEl = videoRef.current as any;
@@ -78,6 +172,20 @@ export function useCastAndAirplay({
     }
   }, [videoRef]);
 
+  const buildActiveMeta = useCallback(
+    (absoluteUrl: string): ActiveCastMeta => ({
+      ...castMeta,
+      contentType,
+      title,
+      seriesTitle,
+      episodeLabel,
+      streamUrl: absoluteUrl,
+      poster: poster ? toAbsoluteUrl(poster) : undefined,
+      timestamp: Date.now(),
+    }),
+    [castMeta, contentType, title, seriesTitle, episodeLabel, poster]
+  );
+
   const syncRemoteMediaState = useCallback(() => {
     const win = window as any;
     const context = win.cast?.framework?.CastContext?.getInstance?.();
@@ -91,6 +199,7 @@ export function useCastAndAirplay({
         : mediaSession.currentTime || 0;
     const dur = mediaSession.media?.duration || mediaSession.duration || 0;
     const playerState = mediaSession.playerState;
+    const idleReason = mediaSession.idleReason;
     const paused =
       playerState === win.chrome?.cast?.media?.PlayerState?.PAUSED ||
       playerState === win.chrome?.cast?.media?.PlayerState?.IDLE;
@@ -102,12 +211,50 @@ export function useCastAndAirplay({
     if (safeDur > 0) setCastDuration(safeDur);
     setCastPaused(Boolean(paused));
 
+    // Sync mute/volume from session if exposed
+    try {
+      if (typeof session.getVolume === 'function') {
+        const vol = session.getVolume();
+        if (typeof vol === 'number' && Number.isFinite(vol)) {
+          setCastVolume(Math.max(0, Math.min(1, vol)));
+        }
+      }
+      if (typeof session.isMute === 'function') {
+        setCastMuted(Boolean(session.isMute()));
+      }
+    } catch {
+      /* ignore */
+    }
+
     const snap: CastPlaybackSnapshot = {
       currentTime: safeTime,
       duration: safeDur > 0 ? safeDur : castSnapshotRef.current.duration,
       isPaused: Boolean(paused),
     };
     castSnapshotRef.current = snap;
+
+    // Restore activeCastMeta from receiver customData (or localStorage) if missing
+    const customData = mediaSession.media?.customData;
+    if (customData && typeof customData === 'object' && customData.title) {
+      setActiveCastMeta((prev) => {
+        if (prev?.streamUrl === customData.streamUrl && prev?.title === customData.title) {
+          return prev;
+        }
+        const restored = customData as ActiveCastMeta;
+        writeStoredCastMeta(restored);
+        return restored;
+      });
+    } else if (!activeCastMeta) {
+      const stored = readStoredCastMeta();
+      if (stored) {
+        setActiveCastMeta(stored);
+      }
+    }
+
+    const loadedContentId = mediaSession.media?.contentId;
+    if (loadedContentId && typeof loadedContentId === 'string') {
+      lastLoadedUrlRef.current = loadedContentId;
+    }
 
     const tracks = Array.isArray(mediaSession.media?.tracks)
       ? mediaSession.media.tracks
@@ -125,7 +272,144 @@ export function useCastAndAirplay({
       : [];
     const matchedSub = tracks.find((t: CastSubtitleTrack) => activeIds.includes(t.id));
     setCastActiveTrackId(matchedSub ? matchedSub.id : null);
-  }, []);
+
+    // Detect natural end of Cast media (once per loaded item) to auto-play next episode
+    const isFinished =
+      playerState === win.chrome?.cast?.media?.PlayerState?.IDLE &&
+      idleReason === 'FINISHED';
+    const mediaKey = String(loadedContentId || lastLoadedUrlRef.current || '');
+    if (
+      isFinished &&
+      !isLoadingMediaRef.current &&
+      mediaKey &&
+      finishedContentIdRef.current !== mediaKey
+    ) {
+      finishedContentIdRef.current = mediaKey;
+      onCastEndedRef.current?.(snap);
+    }
+  }, [activeCastMeta]);
+
+  const loadMediaOnSession = useCallback(
+    async (
+      session: any,
+      targetUrl: string,
+      startTime: number,
+      showToast = false,
+      overrideSub?: CastExternalSubtitle | null,
+      overrideOffset?: number
+    ) => {
+      const win = window as any;
+      if (!session || !win.chrome?.cast) return;
+
+      const absoluteUrl = toAbsoluteUrl(targetUrl);
+      const isHls =
+        absoluteUrl.toLowerCase().includes('.m3u8') ||
+        (rawStreamUrl || '').toLowerCase().includes('.m3u8') ||
+        contentType === 'tv';
+
+      const mediaInfo = new win.chrome.cast.media.MediaInfo(
+        absoluteUrl,
+        isHls ? 'application/x-mpegurl' : 'video/mp4'
+      );
+      mediaInfo.streamType =
+        contentType === 'tv'
+          ? win.chrome.cast.media.StreamType.LIVE
+          : win.chrome.cast.media.StreamType.BUFFERED;
+
+      const metadata = new win.chrome.cast.media.GenericMediaMetadata();
+      metadata.title = title;
+      if (seriesTitle && episodeLabel && title !== seriesTitle) {
+        metadata.subtitle = seriesTitle;
+      }
+      if (poster) {
+        metadata.images = [new win.chrome.cast.Image(toAbsoluteUrl(poster))];
+      }
+      mediaInfo.metadata = metadata;
+
+      // Attach external WebVTT subtitle tracks (including online SubDL tracks with server-side offset)
+      const effectiveOffset = overrideOffset !== undefined ? overrideOffset : subtitleOffset;
+      const mergedSubs: CastExternalSubtitle[] = [...externalSubtitles];
+      if (overrideSub && !mergedSubs.some((s) => s.id === overrideSub.id || s.src === overrideSub.src)) {
+        mergedSubs.push(overrideSub);
+      }
+
+      const castTracks: any[] = [];
+      let activeTrackIdForRequest: number | null = null;
+      mergedSubs.forEach((sub, idx) => {
+        if (!sub?.src) return;
+        const trackNum = idx + 1;
+        const track = new win.chrome.cast.media.Track(
+          trackNum,
+          win.chrome.cast.media.TrackType.TEXT
+        );
+        track.trackContentId = withSubtitleOffset(sub.src, effectiveOffset);
+        track.trackContentType = 'text/vtt';
+        track.subtype = win.chrome.cast.media.TextTrackType.SUBTITLES;
+        track.name = sub.label || `Subtitle ${trackNum}`;
+        if (sub.srclang) track.language = sub.srclang;
+        castTracks.push(track);
+
+        if (overrideSub && (sub.id === overrideSub.id || sub.src === overrideSub.src)) {
+          activeTrackIdForRequest = trackNum;
+        }
+      });
+
+      if (castTracks.length > 0) {
+        mediaInfo.tracks = castTracks;
+      }
+
+      const meta = buildActiveMeta(absoluteUrl);
+      mediaInfo.customData = meta;
+
+      const request = new win.chrome.cast.media.LoadRequest(mediaInfo);
+      request.currentTime = Number.isFinite(startTime) && startTime > 0 ? startTime : 0;
+      request.autoplay = true;
+      if (activeTrackIdForRequest !== null) {
+        request.activeTrackIds = [activeTrackIdForRequest];
+      }
+
+      isLoadingMediaRef.current = true;
+      finishedContentIdRef.current = null;
+      lastLoadedUrlRef.current = absoluteUrl;
+      try {
+        await session.loadMedia(request);
+        stopLocalPlayerForCast();
+        setCastPaused(false);
+        setCastCurrentTime(request.currentTime || 0);
+        if (contentType !== 'tv') {
+          setCastDuration(0);
+        }
+        castSnapshotRef.current = {
+          currentTime: request.currentTime || 0,
+          duration: videoRef.current?.duration || castSnapshotRef.current.duration || 0,
+          isPaused: false,
+        };
+        setActiveCastMeta(meta);
+        writeStoredCastMeta(meta);
+        setIsCasting(true);
+        syncRemoteMediaState();
+        if (showToast) {
+          toast.success(`Casting "${title}" to Chromecast`);
+        }
+      } finally {
+        isLoadingMediaRef.current = false;
+      }
+    },
+    [
+      rawStreamUrl,
+      contentType,
+      title,
+      seriesTitle,
+      episodeLabel,
+      poster,
+      externalSubtitles,
+      subtitleOffset,
+      buildActiveMeta,
+      videoRef,
+      stopLocalPlayerForCast,
+      syncRemoteMediaState,
+    ]
+  );
 
   // Poll & report Cast progress to Continue Watching while casting
   useEffect(() => {
@@ -143,6 +427,26 @@ export function useCastAndAirplay({
       clearInterval(pollTimer);
     };
   }, [isCasting, syncRemoteMediaState]);
+
+  // Auto-load a new episode/stream onto the existing Cast session when streamUrl changes
+  useEffect(() => {
+    if (!isCasting || isTizen || typeof window === 'undefined') return;
+    const targetUrl = streamUrl || rawStreamUrl;
+    if (!targetUrl) return;
+    const absoluteUrl = toAbsoluteUrl(targetUrl);
+    if (absoluteUrl === lastLoadedUrlRef.current || isLoadingMediaRef.current) {
+      return;
+    }
+
+    const win = window as any;
+    const session = win.cast?.framework?.CastContext?.getInstance?.()?.getCurrentSession?.();
+    if (!session) return;
+
+    loadMediaOnSession(session, targetUrl, 0, true).catch((err) => {
+      console.warn('[GoogleCast] Failed to load next stream on active session:', err);
+      toast.error(`Cast failed: ${err?.description || err?.message || String(err)}`);
+    });
+  }, [isCasting, isTizen, streamUrl, rawStreamUrl, loadMediaOnSession]);
 
   // Detect Safari AirPlay capability on the <video> element
   useEffect(() => {
@@ -168,13 +472,38 @@ export function useCastAndAirplay({
         handleTargetAvailable
       );
     };
-  }, [videoRef]);
+  }, [videoRef, isCasting]);
 
-  // Lazily initialize Google Cast Web Sender SDK on non-Tizen browsers
+  // Lazily initialize Google Cast Web Sender SDK & auto-rejoin existing sessions
   useEffect(() => {
     if (isTizen || typeof window === 'undefined') return;
 
     const win = window as any;
+    const handleConnected = () => {
+      stopLocalPlayerForCast();
+      setIsCasting(true);
+      const stored = readStoredCastMeta();
+      if (stored) {
+        setActiveCastMeta((prev) => prev || stored);
+      }
+      syncRemoteMediaState();
+    };
+
+    const handleDisconnected = () => {
+      setIsCasting((prev) => {
+        if (prev) {
+          onCastStopRef.current?.(castSnapshotRef.current);
+          setCastSubtitleTracks([]);
+          setCastActiveTrackId(null);
+          setActiveCastMeta(null);
+          lastLoadedUrlRef.current = null;
+          finishedContentIdRef.current = null;
+          writeStoredCastMeta(null);
+        }
+        return false;
+      });
+    };
+
     const initCast = () => {
       try {
         if (!win.cast?.framework || !win.chrome?.cast) return;
@@ -185,25 +514,45 @@ export function useCastAndAirplay({
         });
         setIsCastAvailable(true);
 
+        // Immediately attach if a Cast session is already active (e.g., returning after closing the app)
+        const currentState = context.getCastState?.();
+        const existingSession = context.getCurrentSession?.();
+        if (
+          currentState === win.cast.framework.CastState.CONNECTED ||
+          existingSession
+        ) {
+          handleConnected();
+        }
+
         const stateListener = (e: any) => {
           const connected =
             e.castState === win.cast.framework.CastState.CONNECTED;
-          setIsCasting((prev) => {
-            if (prev && !connected) {
-              onCastStopRef.current?.(castSnapshotRef.current);
-              setCastSubtitleTracks([]);
-              setCastActiveTrackId(null);
-            }
-            return connected;
-          });
           if (connected) {
-            stopLocalPlayerForCast();
-            syncRemoteMediaState();
+            handleConnected();
+          } else {
+            handleDisconnected();
           }
         };
         context.addEventListener(
           win.cast.framework.CastContextEventType.CAST_STATE_CHANGED,
           stateListener
+        );
+
+        const sessionListener = (e: any) => {
+          const sessionState = e?.sessionState;
+          const SessionState = win.cast.framework.SessionState;
+          if (
+            sessionState === SessionState?.SESSION_RESUMED ||
+            sessionState === SessionState?.SESSION_STARTED
+          ) {
+            handleConnected();
+          } else if (sessionState === SessionState?.SESSION_ENDED) {
+            handleDisconnected();
+          }
+        };
+        context.addEventListener(
+          win.cast.framework.CastContextEventType.SESSION_STATE_CHANGED,
+          sessionListener
         );
       } catch (err) {
         console.warn('[GoogleCast] Init skipped:', err);
@@ -215,7 +564,9 @@ export function useCastAndAirplay({
       return;
     }
 
+    const prevHandler = win.__onGCastApiAvailable;
     win.__onGCastApiAvailable = (isAvailable: boolean) => {
+      if (typeof prevHandler === 'function') prevHandler(isAvailable);
       if (isAvailable) initCast();
     };
 
@@ -243,57 +594,28 @@ export function useCastAndAirplay({
       return;
     }
 
-    // Chromecast devices must receive an absolute URL reachable on the LAN
-    const absoluteUrl = targetUrl.startsWith('http')
-      ? targetUrl
-      : `${window.location.origin}${targetUrl.startsWith('/') ? '' : '/'}${targetUrl}`;
+    // Capture playback position BEFORE requestSession() so CAST_STATE_CHANGED
+    // unmounting/resetting <video> can never overwrite startTime with 0.
+    const capturedStartTime =
+      (videoRef.current?.currentTime && Number.isFinite(videoRef.current.currentTime)
+        ? videoRef.current.currentTime
+        : 0) ||
+      (currentTimeRef?.current && Number.isFinite(currentTimeRef.current)
+        ? currentTimeRef.current
+        : 0) ||
+      castSnapshotRef.current.currentTime ||
+      0;
 
     try {
       const context = win.cast.framework.CastContext.getInstance();
-      await context.requestSession();
-      const session = context.getCurrentSession();
+      let session = context.getCurrentSession();
+      if (!session) {
+        await context.requestSession();
+        session = context.getCurrentSession();
+      }
       if (!session) return;
 
-      const isHls =
-        absoluteUrl.toLowerCase().includes('.m3u8') ||
-        (rawStreamUrl || '').toLowerCase().includes('.m3u8') ||
-        contentType === 'tv';
-
-      const mediaInfo = new win.chrome.cast.media.MediaInfo(
-        absoluteUrl,
-        isHls ? 'application/x-mpegurl' : 'video/mp4'
-      );
-      mediaInfo.streamType =
-        contentType === 'tv'
-          ? win.chrome.cast.media.StreamType.LIVE
-          : win.chrome.cast.media.StreamType.BUFFERED;
-
-      const metadata = new win.chrome.cast.media.GenericMediaMetadata();
-      metadata.title = title;
-      if (poster) {
-        const absPoster = poster.startsWith('http')
-          ? poster
-          : `${window.location.origin}${poster.startsWith('/') ? '' : '/'}${poster}`;
-        metadata.images = [new win.chrome.cast.Image(absPoster)];
-      }
-      mediaInfo.metadata = metadata;
-
-      const request = new win.chrome.cast.media.LoadRequest(mediaInfo);
-      request.currentTime = videoRef.current?.currentTime || 0;
-      request.autoplay = true;
-
-      await session.loadMedia(request);
-      stopLocalPlayerForCast();
-      setCastPaused(false);
-      setCastCurrentTime(request.currentTime || 0);
-      castSnapshotRef.current = {
-        currentTime: request.currentTime || 0,
-        duration: videoRef.current?.duration || 0,
-        isPaused: false,
-      };
-      setIsCasting(true);
-      syncRemoteMediaState();
-      toast.success(`Casting "${title}" to Chromecast`);
+      await loadMediaOnSession(session, targetUrl, capturedStartTime, true);
     } catch (err: any) {
       const code = err?.code || err;
       if (code === 'cancel') return;
@@ -305,16 +627,24 @@ export function useCastAndAirplay({
         toast.error(`Cast failed: ${err?.description || err?.message || String(err)}`);
       }
     }
-  }, [
-    streamUrl,
-    rawStreamUrl,
-    contentType,
-    title,
-    poster,
-    videoRef,
-    stopLocalPlayerForCast,
-    syncRemoteMediaState,
-  ]);
+  }, [streamUrl, rawStreamUrl, videoRef, currentTimeRef, loadMediaOnSession]);
+
+  const reloadCastWithSubtitle = useCallback(
+    async (sub: CastExternalSubtitle | null, nextOffset?: number) => {
+      const win = window as any;
+      const session = win.cast?.framework?.CastContext?.getInstance?.()?.getCurrentSession?.();
+      const targetUrl = streamUrl || rawStreamUrl;
+      if (!session || !targetUrl) return;
+      const resumeAt = castSnapshotRef.current.currentTime || 0;
+      try {
+        await loadMediaOnSession(session, targetUrl, resumeAt, false, sub, nextOffset);
+      } catch (err) {
+        console.warn('[GoogleCast] Failed to reload media with subtitle/offset:', err);
+        toast.warn('Could not apply subtitle update on Chromecast.');
+      }
+    },
+    [streamUrl, rawStreamUrl, loadMediaOnSession]
+  );
 
   const promptAirPlay = useCallback(() => {
     const videoEl = videoRef.current as any;
@@ -341,6 +671,7 @@ export function useCastAndAirplay({
           mediaSession.play(null, () => resolve(), (err: any) => reject(err));
         });
         setCastPaused(false);
+        castSnapshotRef.current = { ...castSnapshotRef.current, isPaused: false };
       } else {
         await new Promise<void>((resolve, reject) => {
           mediaSession.pause(null, () => resolve(), (err: any) => reject(err));
@@ -436,6 +767,14 @@ export function useCastAndAirplay({
     setIsCasting(false);
     setCastSubtitleTracks([]);
     setCastActiveTrackId(null);
+    setActiveCastMeta(null);
+    lastLoadedUrlRef.current = null;
+    finishedContentIdRef.current = null;
+    writeStoredCastMeta(null);
+  }, []);
+
+  const getCastSnapshot = useCallback((): CastPlaybackSnapshot => {
+    return castSnapshotRef.current;
   }, []);
 
   return {
@@ -449,6 +788,8 @@ export function useCastAndAirplay({
     seekCastTo,
     setCastVolumeLevel,
     selectCastSubtitleTrack,
+    reloadCastWithSubtitle,
+    getCastSnapshot,
     castCurrentTime,
     castDuration,
     castPaused,
@@ -456,5 +797,6 @@ export function useCastAndAirplay({
     castVolume,
     castSubtitleTracks,
     castActiveTrackId,
+    activeCastMeta,
   };
 }

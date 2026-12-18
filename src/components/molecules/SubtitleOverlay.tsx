@@ -15,6 +15,7 @@ export const SubtitleOverlay: React.FC = React.memo(() => {
     controlsVisible,
     contentType,
     captionTracks,
+    subtitleOffset = 0,
   } = useVideoContext();
 
   const [cueLines, setCueLines] = useState<string[]>([]);
@@ -30,6 +31,31 @@ export const SubtitleOverlay: React.FC = React.memo(() => {
       const tracks = videoEl.textTracks;
       const seen = new Set<string>();
       const activeTexts: string[] = [];
+
+      if (subtitleOffset !== 0) {
+        const shiftedTime = (videoEl.currentTime || 0) - subtitleOffset;
+        for (let i = 0; i < tracks.length; i++) {
+          const track = tracks[i];
+          if (track.mode !== 'hidden' && track.mode !== 'showing') continue;
+          const cues = track.cues;
+          if (!cues) continue;
+          for (let j = 0; j < cues.length; j++) {
+            const cue = cues[j] as VTTCue;
+            if (shiftedTime >= cue.startTime && shiftedTime <= cue.endTime) {
+              if (typeof cue.text === 'string') {
+                const cleaned = cleanCueText(cue.text);
+                if (cleaned && !seen.has(cleaned)) {
+                  seen.add(cleaned);
+                  activeTexts.push(cleaned);
+                }
+              }
+            }
+          }
+          if (activeTexts.length > 0) break;
+        }
+        setCueLines(activeTexts);
+        return;
+      }
 
       for (let i = 0; i < tracks.length; i++) {
         const track = tracks[i];
@@ -68,15 +94,21 @@ export const SubtitleOverlay: React.FC = React.memo(() => {
     bindTracks();
     videoEl.textTracks.addEventListener('addtrack', bindTracks);
     videoEl.textTracks.addEventListener('change', updateCues);
+    if (subtitleOffset !== 0) {
+      videoEl.addEventListener('timeupdate', updateCues);
+      videoEl.addEventListener('seeked', updateCues);
+    }
 
     return () => {
       videoEl.textTracks.removeEventListener('addtrack', bindTracks);
       videoEl.textTracks.removeEventListener('change', updateCues);
+      videoEl.removeEventListener('timeupdate', updateCues);
+      videoEl.removeEventListener('seeked', updateCues);
       attachedTracks.forEach((track) => {
         track.removeEventListener('cuechange', updateCues);
       });
     };
-  }, [playerRef, selectedCaptionTrack, captionTracks]);
+  }, [playerRef, selectedCaptionTrack, captionTracks, subtitleOffset]);
 
   if (selectedCaptionTrack === 'off' || cueLines.length === 0) {
     return null;

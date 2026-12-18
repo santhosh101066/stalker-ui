@@ -14,6 +14,7 @@ import MainContentGrid from '@/components/organisms/MainContentGrid';
 import DetailModal from '@/components/organisms/DetailModal';
 import TvGroupSelectorModal from '@/components/organisms/TvGroupSelectorModal';
 import { AiChatDrawer } from '@/components/organisms/AiChatDrawer';
+import { GlobalCastBar } from '@/components/organisms/GlobalCastBar';
 import { ReloadPrompt } from '@/components/organisms/ReloadPrompt';
 
 const Home = React.lazy(() => import('@/components/pages/Home'));
@@ -867,6 +868,7 @@ function TVPortal({ onShowAdmin }: { onShowAdmin: () => void }) {
       {!streamUrl && !isTizen && (
         <AiChatDrawer onSelectMedia={handleAiSelectMedia} />
       )}
+      <GlobalCastBar isTizen={isTizen} hidden={Boolean(streamUrl)} />
     </>
   );
 }

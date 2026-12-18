@@ -40,6 +40,10 @@ export const SettingsMenu = React.memo(() => {
     captionTracks,
     selectedCaptionTrack,
     selectCaptionTrack,
+    subtitleOffset = 0,
+    adjustSubtitleOffset,
+    setSubtitleOffset,
+    setIsOnlineSubModalOpen,
     playbackRate,
     setPlaybackRate,
     promptGoogleCast,
@@ -388,6 +392,49 @@ export const SettingsMenu = React.memo(() => {
             <span>Caption Style</span>
             <ChevronRightIcon className="h-4 w-4" />
           </button>
+
+          <button
+            type="button"
+            data-focusable="true"
+            data-control="settings-item"
+            onClick={() => {
+              setIsOnlineSubModalOpen?.(true);
+              setIsSettingsMenuOpen(false);
+            }}
+            className="mb-2 flex items-center justify-between rounded bg-emerald-500/15 px-3 py-2 text-left font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25 focus:bg-emerald-500/25 focus:outline-none"
+          >
+            <span>Search Online (SubDL)</span>
+          </button>
+
+          <div className="mb-2 flex items-center justify-between rounded bg-white/5 px-2.5 py-1.5 text-xs">
+            <span className="text-gray-300">Sync Offset</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Decrease subtitle offset by 0.5 seconds"
+                onClick={() => adjustSubtitleOffset?.(-0.5)}
+                className="rounded bg-white/10 px-2 py-0.5 font-semibold text-white hover:bg-white/20"
+              >
+                -0.5s
+              </button>
+              <button
+                type="button"
+                aria-label="Reset subtitle offset"
+                onClick={() => setSubtitleOffset?.(0)}
+                className="min-w-[42px] text-center tabular-nums text-emerald-300 hover:underline"
+              >
+                {subtitleOffset > 0 ? `+${subtitleOffset.toFixed(1)}s` : `${subtitleOffset.toFixed(1)}s`}
+              </button>
+              <button
+                type="button"
+                aria-label="Increase subtitle offset by 0.5 seconds"
+                onClick={() => adjustSubtitleOffset?.(0.5)}
+                className="rounded bg-white/10 px-2 py-0.5 font-semibold text-white hover:bg-white/20"
+              >
+                +0.5s
+              </button>
+            </div>
+          </div>
 
           {captionTracks.map(({ id, label }) => {
             const isSelected = selectedCaptionTrack === id;
